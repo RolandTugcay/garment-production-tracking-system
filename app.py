@@ -92,6 +92,67 @@ def logout():
     logout_user()
     return redirect(url_for("index"))
 
+
+#=========================== FORGOT PASSWORD ===========================
+@app.post("/forgot-password")
+def forgot_password():
+    username = (request.form.get("username") or "").strip()
+    user = models.User.query.filter_by(username=username).first()
+
+    if user:
+        # Check if the user is active
+        if user.status != 'Active':
+            flash("User is not active. Please contact the administrator.", "danger")
+        else:
+            # Set the reset_password flag to True
+            user.reset_password = True
+            db.session.commit()
+
+            flash("Password reset requested. Please contact the administrator.", "success")
+    else:
+        flash("User not found.", "danger")
+
+    return redirect(url_for("index"))
+
+
+#=========================== CHANGE PASSWORD ===========================
+@app.post("/change-password")
+@login_required
+def change_password():
+    old_password = (request.form.get("old_password") or "").strip()
+    new_password = (request.form.get("new_password") or "").strip()
+    is_valid_password = current_user.check_password(old_password)
+
+    if not old_password or not new_password:
+        flash("Old password and new password are required.", "danger")
+        return redirect(url_for("dashboard"))
+
+    if new_password and len(new_password) < 8:
+        flash("New password must be at least 8 characters.", "danger")
+        return redirect(url_for("dashboard"))
+
+    if not is_valid_password:
+        flash("Old password is incorrect.", "danger")
+        return redirect(url_for("dashboard"))
+
+    else:
+        if old_password == new_password:
+            flash("No changes were made.", "info")
+            return redirect(url_for("dashboard"))
+        else:
+            try:
+                current_user.set_password(new_password)
+                db.session.commit()
+
+                flash("Password changed successfully.", "success")
+                return redirect(url_for("dashboard"))
+            except Exception as e:
+                db.session.rollback()
+                app.logger.error(f"Error changing password: {e}")
+                flash("An error occurred while changing the password. Please try again.", "danger")
+                return redirect(url_for("dashboard"))
+        
+
 #=========================== /HEALTH/DB ===========================
 @app.get("/health/db")
 def check_database():
