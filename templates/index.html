@@ -27,7 +27,7 @@
                             autocomplete="username" 
                             required/>
                         <div class="input-group-text">
-                            <span class="bi bi-person-fill"></span>
+                            <span class="bi bi-person-fill" aria-hidden="true"></span>
                         </div>
                     </div>
                     <label class="visually-hidden" for="loginPassword">Password
@@ -42,8 +42,13 @@
                             placeholder="Password" 
                             autocomplete="current-password"
                             required/>
-                        <div class="input-group-text">
-                            <span class="bi bi-lock-fill"></span>
+                        
+                        <div class="input-group-text" id="toggle-login-password" 
+                            aria-label="Show login password"
+                            title="Show password" 
+                            aria-pressed="false"
+                            style="cursor: pointer;">
+                            <span class="bi bi-eye-fill" aria-hidden="true"></span>
                         </div>
                     </div>
                     <!--begin::Row-->
@@ -59,10 +64,38 @@
                     </div>
                     <!--end::Row-->
                 </form>
-                <p class="mb-1"><a href="forgot-password.html">Forgot password</a></p>
+                <p class="mb-1"><a href="#" id="forgot-password-link" data-bs-toggle="modal" data-bs-target="#modal-forgot-password">Forgot password</a></p>
             </div>
             <!-- /.login-card-body -->
         </div>
+
+        <!--begin: forgot password -->
+        <div class="modal fade" id="modal-forgot-password" tabindex="-1" aria-labelledby="modal-forgot-password-label" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <form id="forgot-password-form" action="{{ url_for('forgot_password') }}" method="post">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="modal-header">
+                            <h5 class="modal-title fs-6" id="modal-forgot-password-label">Forgot Password</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body">
+                            <label class="form-label fs-7" id="modal-forgot-password-message">
+                                Request a password reset for:
+                            </label>
+                            <div class="mb-3">
+                                <input type="text" class="form-control fs-7" id="forgot-password-username" name="username" placeholder="Enter your username" required>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-primary">Request Reset</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <!--end: Forgot Password Modal-->
 
         <!--begin:: toast message-->
         {% include 'toast-message.html' %}
@@ -74,6 +107,27 @@
     <!--begin::Script--> 
     {% include 'script.html' %}
     <!--end::Script-->
+
+    <script src="{{ url_for('static', filename='js/dev-toggle-password-visibility.js') }}" defer></script>
+
+    <script>
+        // Handle the forgot password form submission
+        document.getElementById('forgot-password-link').addEventListener('click', function(event) {
+            event.preventDefault(); // Prevent the default link behavior
+
+            const username = document.getElementById('login_username').value;
+            const usernameInput = document.getElementById('forgot-password-username');
+            
+            usernameInput.value = username; // Set the username in the modal input field
+        });
+
+        document.addEventListener("DOMContentLoaded", () => {
+            attachPasswordVisibilityToggle({
+                input: "#login_password",
+                toggle: "#toggle-login-password",
+            });
+        });
+    </script>
 
 </body>
 <!--end::Body-->
