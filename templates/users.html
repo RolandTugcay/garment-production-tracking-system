@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-lte-primary="sky">
   
 <!--begin::Head-->
 {% include 'head.html' %}
@@ -148,24 +148,38 @@
                                                 <td>{{ user.role }}</td>
                                                 <td>
                                                     {% if user.status == 'Active' %}
-                                                        <span class="badge text-bg-success">Active</span>
+                                                        <span class="badge green">Active</span>
                                                     {% elif user.status == 'Inactive' %}
-                                                        <span class="badge text-bg-secondary">Inactive</span>
+                                                        <span class="badge gray">Inactive</span>
                                                     {% endif %}
                                                 </td>
                                                 <td>{{ user.created_at.strftime("%Y-%m-%d %I:%M %p") }}</td>
                                                 <td>{{ user.updated_at.strftime("%Y-%m-%d %I:%M %p") }}</td>
                                                 <td class="text-end">
+                                                    {% if user.reset_password == True %}
+                                                    <button type="button" title="Reset Password"
+                                                        class="btn btn-sm btn-warning"
+                                                        aria-label="Reset password for {{ user.username }}"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#modal-reset-password"
+                                                        data-reset-password-url="{{ url_for('users.reset_password', user_id=user.id) }}"
+                                                        data-user-username="{{ user.username }}"
+                                                    >
+                                                        <i class="bi bi-key"></i>
+                                                    </button>
+                                                    {% endif %}
                                                     <button type="button" title="Edit"
                                                         class="btn btn-sm btn-outline-secondary"
                                                         aria-label="Edit {{ user.username }}"
                                                         data-bs-toggle="modal"
                                                         data-bs-target="#modal-save-user"
                                                         data-edit-url="{{ url_for('users.edit_user', user_id=user.id) }}"
-                                                        data-user-worker-id="{{ user.worker_id }}"
+                                                        data-user-worker-id="{{ user.worker_id or '' }}"
+                                                        data-user-worker-label="{{ (worker.code ~ ' — ' ~ worker.first_name ~ ' ' ~ worker.last_name ~ ' — ' ~ (worker_classes_by_worker_id.get(worker.id).name if worker_classes_by_worker_id.get(worker.id) else '')) if worker else '' }}"
                                                         data-user-username="{{ user.username }}"
                                                         data-user-role="{{ user.role }}"
-                                                        data-user-status="{{ user.status }}">
+                                                        data-user-status="{{ user.status }}"
+                                                    >
                                                         <i class="bi bi-pencil" aria-hidden="true"></i>
                                                     </button>
                                                     <button type="button" title="Delete"
@@ -305,36 +319,38 @@
                                             {% endfor %}
                                         </select>
 									</div>
-                                    <div class="modal-body-row">
-                                        <div class="modal-body-column">
-                                            <div class="mb-3">
-                                                <label for="new-user-first-name" class="form-label">Username</label>
-                                                <input type="text"
-                                                    class="form-control fs-7"
-                                                    id="new-user-username"
-                                                    name="username"
-                                                    maxlength="15"
-                                                    required
-                                                >
-                                                <div id="usernameFeedback" class="feedback" aria-live="polite"></div>
-                                            </div>
-                                        </div>
-                                        <div class="modal-body-column">
-                                            <div class="mb-3">
-                                                <label for="new-user-password" class="form-label" id="lb-new-user-password">Password</label>
-                                                <input
-                                                    type="password"
-                                                    class="form-control fs-7"
-                                                    id="new-user-password"
-                                                    name="password"
-                                                    maxlength="64"
-                                                    autocomplete="new-password"
-                                                >
-                                                <div id="passwordFeedback" class="feedback" aria-live="polite"></div>
-                                            </div>
-                                        </div>
+                                    <div class="mb-3">
+                                        <label for="new-user-username" class="form-label">Username</label>
+                                        <input type="text"
+                                            class="form-control fs-7"
+                                            id="new-user-username"
+                                            name="username"
+                                            maxlength="15"
+                                            required
+                                        >
+                                        <div id="usernameFeedback" class="feedback" aria-live="polite"></div>
                                     </div>
-                                    <div class="modal-body-row">
+                                    <div class="mb-3">
+                                        <label for="new-user-password" class="form-label" id="lb-new-user-password">Password</label>
+                                        <div class="input-group mb-3">
+                                            <input
+                                                type="password"
+                                                class="form-control fs-7"
+                                                id="new-user-password"
+                                                name="password"
+                                                maxlength="64"
+                                                autocomplete="new-password"
+                                            >
+                                            <div class="input-group-text" id="toggle-new-user-password" aria-label="Show reset password" aria-pressed="false">
+                                                <span class="bi bi-eye-fill" aria-hidden="true"></span>
+                                            </div>
+                                        </div>
+                                        <div id="passwordFeedback" class="feedback" aria-live="polite"></div>
+                                    </div>
+                                    <div class="alert alert-warning fs-7" role="alert" id="new-user-password-warning">
+                                        Take note of this password and send it to the user securely.
+                                    </div>
+                                    <div class="modal-body-row pt-4" id="new-user-role-status-row">
                                         <div class="modal-body-column">
                                             <div class="mb-3">
                                                 <label for="new-user-role" class="form-label">Role</label>
@@ -399,6 +415,75 @@
                 </div>
                 <!--end::Delete Modal-->
 
+                <!--begin::Reset Password Modal-->
+                <div class="modal fade fs-7" 
+                    id="modal-reset-password" 
+                    tabindex="-1" 
+                    aria-labelledby="modal-reset-password-label" 
+                    style="display: none;" 
+                    aria-hidden="true">
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <form id="user-form-reset-password"
+                                action="#"
+                                method="post">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <div class="modal-header">
+                                    <h5 class="modal-title fs-6" id="modal-reset-password-label">
+                                        Reset Password      
+                                    </h5>
+                                    <button type="button"
+                                            class="btn-close"
+                                            data-bs-dismiss="modal"
+                                            aria-label="Close">
+                                    </button>
+                                </div>
+                                <div class="modal-body">
+                                    <div class="mb-3">
+                                        <label for="reset-pw-username" class="form-label">Username</label>
+                                        <input type="text"
+                                            class="form-control fs-7"
+                                            id="reset-pw-username"
+                                            name="reset_pw_username"
+                                            maxlength="15"
+                                            required
+                                            readonly
+                                        >
+                                        <div id="resetUsernameFeedback" class="feedback" aria-live="polite"></div>
+                                    </div>
+                                    <label for="reset-pw-password" class="form-label">New password</label>
+                                    <div class="input-group mb-3">
+                                        <input
+                                            type="password"
+                                            class="form-control fs-7"
+                                            id="reset-pw-password"
+                                            name="new_password"
+                                            minlength="8"
+                                            maxlength="64"
+                                            autocomplete="new-password"
+                                            required
+                                        >
+                                        <div class="input-group-text" id="toggle-reset-pw-password" aria-label="Show reset password" aria-pressed="false">
+                                            <span class="bi bi-eye-fill" aria-hidden="true"></span>
+                                        </div>
+                                    </div>
+                                    <div id="resetPasswordFeedback" class="feedback" aria-live="polite"></div>
+                                    <div class="alert alert-warning fs-7" role="alert">
+                                        Take note of this password and send it to the user securely.
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                                        Cancel
+                                    </button>
+                                    <button type="submit" class="btn btn-primary">Reset Password</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                <!--end:: Reset Password Modal -->
+
             </div>
             <!--end::Container-->
         </div>
@@ -423,6 +508,7 @@
 <!--end::Script-->
 
 <script src="{{ url_for('static', filename='js/dev-username-password-validate.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/dev-toggle-password-visibility.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/page-users.js') }}" defer></script>
 
 </body>

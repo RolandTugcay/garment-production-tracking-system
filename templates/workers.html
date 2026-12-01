@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-lte-primary="sky">
   
 <!--begin::Head-->
 {% include 'head.html' %}
@@ -180,13 +180,13 @@
                                                 <td>{{ worker.notes or "" }}</td>
                                                 <td>
                                                     {% if worker.status == 'Active' %}
-                                                        <span class="badge text-bg-success">Active</span>
+                                                        <span class="badge green">Active</span>
                                                     {% elif worker.status == 'Inactive' %}
-                                                        <span class="badge text-bg-secondary">Inactive</span>
+                                                        <span class="badge gray">Inactive</span>
                                                     {% elif worker.status == 'Terminated'%}
-                                                        <span class="badge text-bg-danger">Terminated</span>
+                                                        <span class="badge red">Terminated</span>
                                                     {% elif worker.status == 'On leave'%}
-                                                        <span class="badge text-bg-warning">On Leave</span>
+                                                        <span class="badge yellow">On Leave</span>
                                                     {% endif %}
                                                 </td>
                                                 <td>{{ worker.created_at.strftime("%Y-%m-%d %I:%M %p") }}</td>

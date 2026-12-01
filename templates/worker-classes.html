@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-lte-primary="sky">
   
 <!--begin::Head-->
 {% include 'head.html' %}
@@ -138,9 +138,9 @@
                                                 <td>{{ worker_class.description or "" }}</td>
                                                 <td>
                                                     {% if worker_class.status == 'Active' %}
-                                                        <span class="badge text-bg-success">Active</span>
+                                                        <span class="badge green">Active</span>
                                                     {% else %}
-                                                        <span class="badge text-bg-secondary">Inactive</span>
+                                                        <span class="badge gray">Inactive</span>
                                                     {% endif %}
                                                 </td>
                                                 <td>{{ worker_class.created_at.strftime("%Y-%m-%d %I:%M %p") }}</td>

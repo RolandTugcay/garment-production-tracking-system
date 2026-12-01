@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-lte-primary="sky">
 {% include 'head.html' %}
 <body class="layout-fixed sidebar-expand-lg bg-body-tertiary">
 <div class="app-wrapper">
@@ -126,11 +126,11 @@
                                                 <td>{{ customer.name }}</td>
                                                 <td>
                                                     {% if customer.status == 'Active' %}
-                                                        <span class="badge text-bg-success">Active</span>
+                                                        <span class="badge green">Active</span>
                                                     {% elif customer.status == 'Inactive' %}
-                                                        <span class="badge text-bg-secondary">Inactive</span>
+                                                        <span class="badge gray">Inactive</span>
                                                     {% else %}
-                                                        <span class="badge text-bg-light">{{ customer.status }}</span>
+                                                        <span class="badge light">{{ customer.status }}</span>
                                                     {% endif %}
                                                 </td>
                                                 <td>{{ customer.address or "" }}</td>
