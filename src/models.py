@@ -70,6 +70,7 @@ class User(UserMixin, db.Model):
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(50), nullable=False)
     status = db.Column(db.String(50), nullable=False,server_default="Active")
+    reset_password = db.Column(db.Boolean, nullable=False,server_default=text("false"))
 
     created_at = db.Column(db.DateTime(timezone=False),nullable=False,server_default=db.func.current_timestamp(),)
     updated_at = db.Column(db.DateTime(timezone=False),nullable=False,server_default=db.func.current_timestamp(),)

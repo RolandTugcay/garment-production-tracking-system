@@ -119,7 +119,7 @@ def list_garment_types():
 
     # Send garment type records and page controls to the template.
     return render_template(
-        "garment_types.html",
+        "garment-types.html",
         garment_types=pagination.items,
         pagination=pagination,
         search_query=search_query,

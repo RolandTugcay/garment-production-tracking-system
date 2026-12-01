@@ -9,6 +9,8 @@
     --sub-primary: #3c8dbc;
     --primary: #0d6efd;
     --primary-hover: #1d4ed8;
+    --sky: #127caf;
+    --sky-hover: #0f6995;
     --sub-bg: #f1f5f9;
     --surface: #ffffff;
 }
@@ -17,7 +19,7 @@
     width: 40px;
     height: 40px;
     border-radius: 8px;
-    background: var(--background);
+    background: var(--light-background);
     display: grid;
     place-items: center;
     font-size: 25px;
@@ -100,6 +102,48 @@
     line-height: 0.65;
     font-size: 0.7rem;
     color: var(--muted);
+}
+
+.badge.green {
+    background: #e1f4e7;
+    color: #218838;
+    font-size: 0.75rem;
+}
+
+.badge.gray {
+    background: #e1e1e1;
+    color: #2a2a2a;
+    font-size: 0.75rem;
+}
+
+.badge.red {
+    background: #fde6e8;
+    color: #bd2c3b;
+    font-size: 0.75rem;
+}
+
+.badge.yellow {
+    background: #fff1d6;
+    color: #856404;
+    font-size: 0.75rem;
+}
+
+.badge.blue {
+    background: #cce5ff;
+    color: #064bb9;
+    font-size: 0.75rem;
+}
+
+.badge.info {
+    background: #ccfaff;
+    color: #007a85;
+    font-size: 0.75rem;
+}
+
+.badge.light {
+    background: #fdfdfd;
+    color: #000000;
+    font-size: 0.75rem;
 }
 
 /* Optional: Active sort highlight states */
@@ -195,12 +239,12 @@ th.sort-desc .bi-chevron-down {
 }
 
 .sub-table-btn-primary {
-    background: var(--primary);
+    background: var(--sky);
     color: white;
 }
 
 .sub-table-btn-primary:hover {
-    background: var(--primary-hover);
+    background: var(--sky-hover);
 }
 
 .sub-table-btn-sm {

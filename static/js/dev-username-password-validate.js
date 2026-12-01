@@ -13,118 +13,121 @@ function isValidUserPassword(password) {
     return /^[!-~]{8,64}$/.test(password);
 }
 
-function attachUsernamePasswordValidator(options = {}) {
-    const usernameInput = typeof options.usernameInput === "string"
-        ? document.querySelector(options.usernameInput)
-        : options.usernameInput;
+function resolveValidatorElement(value) {
+    if (typeof value === "string") return document.querySelector(value);
+    return value || null;
+}
 
-    const passwordInput = typeof options.passwordInput === "string"
-        ? document.querySelector(options.passwordInput)
-        : options.passwordInput;
+function showValidationResult(input, feedback, valid, validMessage, invalidMessage) {
+    input.classList.toggle("is-valid", valid);
+    input.classList.toggle("is-invalid", !valid);
 
-    const usernameFeedback = typeof options.usernameFeedback === "string"
-        ? document.querySelector(options.usernameFeedback)
-        : options.usernameFeedback;
+    if (feedback) {
+        feedback.textContent = valid ? validMessage : invalidMessage;
+        feedback.className = `feedback ${valid ? "valid" : "invalid"}`;
+    }
+}
 
-    const passwordFeedback = typeof options.passwordFeedback === "string"
-        ? document.querySelector(options.passwordFeedback)
-        : options.passwordFeedback;
+function clearValidationResult(input, feedback) {
+    input.classList.remove("is-valid", "is-invalid");
 
-    const form = options.form
-        ? (
-            typeof options.form === "string"
-                ? document.querySelector(options.form)
-                : options.form
-        )
-        : usernameInput?.form;
+    if (feedback) {
+        feedback.textContent = "";
+        feedback.className = "feedback";
+    }
+}
 
-    if (!usernameInput || !passwordInput || !form) {
-        console.warn("Username/password validator could not find its form fields.");
+// Attach live username validation independently from password validation.
+function attachUsernameValidator(options = {}) {
+    const input = resolveValidatorElement(options.usernameInput ?? options.input);
+    const feedback = resolveValidatorElement(
+        options.usernameFeedback ?? options.feedback,
+    );
+    const form = resolveValidatorElement(options.form) || input?.form;
+
+    if (!input) {
+        console.warn("Username validator could not find its input field.");
         return null;
     }
 
-    function showResult(input, feedback, valid, validMessage, invalidMessage) {
-        input.classList.toggle("is-valid", valid);
-        input.classList.toggle("is-invalid", !valid);
-
-        if (feedback) {
-            feedback.textContent = valid ? validMessage : invalidMessage;
-            feedback.className = `feedback ${valid ? "valid" : "invalid"}`;
-        }
-    }
-
-    function clearResult(input, feedback) {
-        input.classList.remove("is-valid", "is-invalid");
-
-        if (feedback) {
-            feedback.textContent = "";
-            feedback.className = "feedback";
-        }
-    }
-
     function validateUsername() {
-        const value = usernameInput.value;
-        const valid = isValidUsername(value);
-
-        showResult(
-            usernameInput,
-            usernameFeedback,
+        const valid = isValidUsername(input.value);
+        showValidationResult(
+            input,
+            feedback,
             valid,
             "Username format is valid.",
-            "Use 8–15 characters: letters, numbers, hyphens, underscore and dots. No spaces."
+            "Use 8–15 characters: letters, numbers, hyphens, underscore and dots. No spaces.",
         );
-
-        return valid;
-    }
-
-    function validatePassword() {
-        const value = passwordInput.value;
-
-        // Password is optional while editing an account.
-        if (!value && !passwordInput.required) {
-            clearResult(passwordInput, passwordFeedback);
-            return true;
-        }
-
-        const valid = isValidUserPassword(value);
-
-        showResult(
-            passwordInput,
-            passwordFeedback,
-            valid,
-            "Password format is valid.",
-            "Use 8–64 characters: Letters, numbers, and symbols are allowed. No spaces"
-        );
-
         return valid;
     }
 
     function reset() {
-        clearResult(usernameInput, usernameFeedback);
-        clearResult(passwordInput, passwordFeedback);
+        clearValidationResult(input, feedback);
     }
 
-    usernameInput.addEventListener("input", validateUsername);
-    passwordInput.addEventListener("input", validatePassword);
+    input.addEventListener("input", validateUsername);
 
-    form.addEventListener("submit", (event) => {
-        const usernameValid = validateUsername();
-        const passwordValid = validatePassword();
-
-        if (!usernameValid || !passwordValid) {
-            event.preventDefault();
-
-            if (!usernameValid) {
-                usernameInput.focus();
-            } else {
-                passwordInput.focus();
+    if (form && options.validateOnSubmit !== false) {
+        form.addEventListener("submit", (event) => {
+            if (!validateUsername()) {
+                event.preventDefault();
+                input.focus();
             }
-        }
-    });
+        });
+    }
 
-    return {
-        validateUsername,
-        validatePassword,
-        reset,
-    };
+    return { input, validate: validateUsername, reset };
 }
+
+// Attach live password validation independently from username validation.
+function attachPasswordValidator(options = {}) {
+    const input = resolveValidatorElement(options.passwordInput ?? options.input);
+    const feedback = resolveValidatorElement(
+        options.passwordFeedback ?? options.feedback,
+    );
+    const form = resolveValidatorElement(options.form) || input?.form;
+
+    if (!input) {
+        console.warn("Password validator could not find its input field.");
+        return null;
+    }
+
+    function validatePassword() {
+        const value = input.value;
+
+        // Password is optional while editing an account.
+        if (!value && !input.required) {
+            clearValidationResult(input, feedback);
+            return true;
+        }
+
+        const valid = isValidUserPassword(value);
+        showValidationResult(
+            input,
+            feedback,
+            valid,
+            "Password format is valid.",
+            "Use 8–64 characters: letters, numbers, and symbols are allowed. No spaces.",
+        );
+        return valid;
+    }
+
+    function reset() {
+        clearValidationResult(input, feedback);
+    }
+
+    input.addEventListener("input", validatePassword);
+
+    if (form && options.validateOnSubmit !== false) {
+        form.addEventListener("submit", (event) => {
+            if (!validatePassword()) {
+                event.preventDefault();
+                input.focus();
+            }
+        });
+    }
+
+    return { input, validate: validatePassword, reset };
+}
+

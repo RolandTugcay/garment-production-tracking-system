@@ -388,3 +388,52 @@ def delete_user(user_id):
         )
 
     return redirect(url_for("users.list_users"))
+
+#=========================== USERS: RESET PASSWORD ===========================
+@users_bp.post("/users/<int:user_id>/reset-password")
+@login_required
+def reset_password(user_id):
+    # Load the target account or return a 404 response.
+    user = db.session.get(models.User, user_id)
+    if user is None:
+        abort(404)
+
+    new_password = (request.form.get("new_password") or "").strip()
+
+    if not new_password:
+        flash("New password is required.", "danger")
+        return redirect(url_for("users.list_users"))
+
+    if len(new_password) < 8:
+        flash("New password must be at least 8 characters.", "danger")
+        return redirect(url_for("users.list_users"))
+
+    # Capture the original state and update the password.
+    old_values = snapshot_record(user)
+    user.set_password(new_password)
+    user.reset_password = False  # Clear the reset flag after resetting the password.
+
+    # Save the change and add an update audit entry.
+    try:
+        db.session.flush()
+        db.session.refresh(user)
+
+        write_audit_log(
+            db=db,
+            record=user,
+            action="UPDATE",
+            old_values=old_values,
+            new_values=snapshot_record(user),
+            change_summary=f"Password reset for user {user.username}",
+        )
+
+        db.session.commit()
+        flash("Password reset successfully.", "success")
+    except IntegrityError:
+        db.session.rollback()
+        flash(
+            "Could not reset the password. Please try again.",
+            "danger",
+        )
+
+    return redirect(url_for("users.list_users"))
