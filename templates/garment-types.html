@@ -134,7 +134,7 @@
                                             {% for garment_type in garment_types %}
                                             <tr>
                                                 <td class="text-primary" style="font-weight:500;">
-                                                    <a href="{# {{ url_for('garment_jobs.list_garment_jobs', garment_type_id=garment_type.id) }} #}"
+                                                    <a href="{{ url_for('garment_jobs.list_garment_jobs', garment_type_id=garment_type.id, garment_type_name=garment_type.name) }}"
                                                         title="Manage garment jobs for {{ garment_type.name }}"
                                                         aria-label="Manage garment jobs for {{ garment_type.name }}"
                                                     >

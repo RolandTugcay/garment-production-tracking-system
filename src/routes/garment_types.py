@@ -104,15 +104,15 @@ def list_garment_types():
         max_per_page=50,
     )
 
-    # Find which garment_types on this page are referenced by garment job templates.
+    # Find which garment_types on this page are referenced by garment job.
     garment_type_ids = [garment_type.id for garment_type in pagination.items]
     used_garment_type_ids = set()
 
     if garment_type_ids:
         used_garment_type_ids = set(
             db.session.execute(
-                db.select(models.GarmentJobTemplate.garment_type_id)
-                .where(models.GarmentJobTemplate.garment_type_id.in_(garment_type_ids))
+                db.select(models.GarmentJob.garment_type_id)
+                .where(models.GarmentJob.garment_type_id.in_(garment_type_ids))
                 .distinct()
             ).scalars()
         )
@@ -308,8 +308,8 @@ def delete_garment_type(garment_type_id):
 
     # Check whether the garment type is referenced by an existing garment job template.
     has_job_templates = db.session.execute(
-        db.select(models.GarmentJobTemplate.id)
-        .where(models.GarmentJobTemplate.garment_type_id == garment_type_id)
+        db.select(models.GarmentJob.id)
+        .where(models.GarmentJob.garment_type_id == garment_type_id)
         .limit(1)
     ).scalar_one_or_none()
 

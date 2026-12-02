@@ -212,7 +212,7 @@ class CustomerContact(db.Model):
             onupdate="NO ACTION",
             ondelete="NO ACTION",
         ),
-        nullable=False,
+        nullable=True,
     )
 
     first_name = db.Column(db.String(100), nullable=False)
@@ -276,7 +276,7 @@ class GarmentType(db.Model):
 
 
 #===================== GARMENT JOB TEMPLATES =====================
-class GarmentJobTemplate(db.Model):
+class GarmentJob(db.Model):
     __tablename__ = "garment_job_templates"
 
     __table_args__ = (
@@ -306,16 +306,11 @@ class GarmentJobTemplate(db.Model):
     )
 
     name = db.Column(db.String(100), nullable=False)
-    sequence_number = db.Column(db.Integer)
+    sequence_number = db.Column(db.Integer, nullable=False)
     rate_per_unit = db.Column(
         Numeric(10, 2),
         nullable=False,
         server_default="0",
-    )
-    is_active = db.Column(
-        db.Boolean,
-        nullable=False,
-        server_default=text("true"),
     )
     
     description = db.Column(db.Text())
@@ -331,20 +326,21 @@ class GarmentJobTemplate(db.Model):
         server_default=db.func.current_timestamp(),
     )
 
+    UniqueConstraint(
+        "garment_type_id",
+        "sequence_number",
+        name="uq_garment_job_templates_type_seq_num",
+    ),
+
     def __repr__(self):
-        return f"<GarmentJobTemplate {self.id}: {self.name}>"
+        return f"<GarmentJob {self.id}: {self.name}>"
     
 
 #===================== PURCHASE ORDER =====================
 class PurchaseOrder(db.Model):
     __tablename__ = "purchase_order"
-
     __table_args__ = (
-        UniqueConstraint(
-            "customer_id",
-            "po_number",
-            name="uq_purchase_order_customer_code",
-        ),
+        UniqueConstraint("po_number", name="uq_po_number"),
         {"schema": "public"},
     )
 
@@ -362,7 +358,7 @@ class PurchaseOrder(db.Model):
             onupdate="NO ACTION",
             ondelete="NO ACTION",
         ),
-        nullable=False,
+        nullable=True,
     )
 
     created_by_user_id = db.Column(
@@ -373,17 +369,17 @@ class PurchaseOrder(db.Model):
             onupdate="NO ACTION",
             ondelete="NO ACTION",
         ),
-        nullable=False,
+        nullable=True,
     )
 
-    po_number = db.Column(db.String(50), nullable=False)
-    order_date = db.Column(db.Date, nullable=False)
-    due_date = db.Column(db.Date, nullable=False)
+    po_number = db.Column(db.String(50), nullable=True)
+    order_date = db.Column(db.Date, nullable=True)
+    due_date = db.Column(db.Date, nullable=True)
     
     status = db.Column(
         db.String(30),
         nullable=False,
-        server_default="received",
+        server_default="Drafted",
     )
 
     notes = db.Column(db.Text)

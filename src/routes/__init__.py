@@ -4,6 +4,8 @@ from src.routes.users import users_bp
 from src.routes.customers import customers_bp
 from src.routes.customer_contacts import customer_contacts_bp
 from src.routes.garment_types import garment_types_bp
+from src.routes.garment_jobs import garment_jobs_bp
+from src.routes.purchase_orders import purchase_orders_bp
 
 __all__ = [
     "worker_classes_bp",
@@ -12,4 +14,6 @@ __all__ = [
     "customers_bp",
     "customer_contacts_bp",
     "garment_types_bp",
+    "garment_jobs_bp",
+    "purchase_orders_bp"
 ]

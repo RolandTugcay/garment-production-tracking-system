@@ -36,9 +36,17 @@
     'garment_types.list_garment_types',
     'garment_types.create_garment_type',
     'garment_types.edit_garment_type',
-    'garment_types.delete_garment_type'
+    'garment_types.delete_garment_type',
+    'garment_jobs.list_garment_jobs'
 ] %}
 
+{% set purchase_orders_endpoints = [
+    'purchase_orders.list_purchase_orders',
+    'purchase_orders.purchase_order_create_form',
+    'purchase_orders.create_purchase_order',
+    'purchase_orders.edit_purchase_order',
+    'purchase_orders.delete_purchase_order'
+] %}
 
 {% set system_setup_endpoints = 
     worker_classes_endpoints + 
@@ -126,7 +134,8 @@
                         </li>
                         <li class="nav-item item">
                             <a href="{{ url_for('garment_types.list_garment_types') }}"
-                               class="nav-link {{ active_class(garment_types_endpoint, current_endpoint) }}"">
+                            class="nav-link {{ active_class(garment_types_endpoints, current_endpoint) }}"
+                            {% if current_endpoint in garment_types_endpoints %}aria-current="page"{% endif %}>
                                 <i class="nav-icon bi bi-person-standing-dress"></i>
                                 <p>Garment Types</p>
                             </a>
@@ -135,8 +144,10 @@
                 </li>
 
                 <!-- Purchase Orders -->
-                 <li class="nav-item">
-                    <a href="#" class="nav-link">
+                <li class="nav-item">
+                    <a href="{{ url_for('purchase_orders.list_purchase_orders') }}"
+                       class="nav-link {{ active_class(purchase_orders_endpoints, current_endpoint) }}"
+                       {% if current_endpoint in purchase_orders_endpoints %}aria-current="page"{% endif %}>
                         <i class="nav-icon bi bi-cart-fill"></i>
                         <p>Purchase Orders</p>
                     </a>
