@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en" data-lte-primary="sky">
+  
+<!--begin::Head-->
+{% include 'head.html' %}
+<!--end::Head-->
+
+<!--begin::Body-->
+<body class="layout-fixed sidebar-expand-lg bg-body-tertiary">
+<!--begin::App Wrapper-->
+<div class="app-wrapper">
+    
+    <!--begin::Navbar-->
+    <nav class="app-header navbar navbar-expand bg-body">
+    <!--begin::Container-->
+        <div class="container-fluid">
+
+            <!--begin::Start Navbar Links-->
+            <ul class="navbar-nav">
+                <li class="nav-item">
+                    <a class="nav-link" data-lte-toggle="sidebar" href="#" role="button" aria-label="Toggle sidebar">
+                    <i class="bi bi-list"></i>
+                    </a>
+                </li>            
+                <li class="nav-item d-none d-md-block">
+                    <ol class="breadcrumb float-sm-end" style="margin-top: 7px;"> 
+                        <li class="breadcrumb-item"><a href="{{ url_for('index')}}">Home</a></li>
+                        <li class="breadcrumb-item"><a href="#">System Setup</a></li>
+                        <li class="breadcrumb-item"><a href="{{ url_for('purchase_orders.list_purchase_orders') }}">Purchase Orders</a></li>
+                        <li class="breadcrumb-item active" aria-current="page">Purchase Order Form</li>
+                    </ol>
+                </li>
+            </ul>
+            <!--end::Start Navbar Links-->
+
+            <!--end::End Navbar Links-->
+            {% include('end-navbar-links.html') %}
+            <!--end::End Navbar Links-->
+
+        </div>
+        <!--end::Container-->
+    </nav>
+    <!--end::Navbar-->
+
+    {% include 'sidebar.html' %}
+    
+    <!--begin::App Main-->
+    <main class="app-main">
+        <div style="margin-top: 10px;"></div>
+        <!--begin::App Content-->
+        <div class="app-content">
+            <!--begin::Container-->
+            <div class="container-fluid">
+                <!--begin::Row-->
+                <div class="row">
+                    <div class="col-12">
+
+                        <!--begin::Card-->
+                        <div class="form-container">
+                            <form action="{{ url_for('purchase_orders.edit_purchase_order', purchase_order_id=purchase_order.id) }}"
+                               method="POST"
+                            >
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <!--begin::Card Header-->
+                                <div class="form-header">
+                                    {% if purchase_order.po_number %}
+                                    <h1>Edit Purchase Order</h1>
+                                    {% else %}                                
+                                    <h1>New Purchase Order</h1>                                
+                                    {% endif %}
+                                    <span style="color: #3d3d3d; font-size: 0.9rem;">Status: <strong>{{ purchase_order.status }}</strong></span>
+                                </div>
+                                <!--end::Card Header-->
+
+                                
+                                <!--begin::Card Body-->
+                                <div class="form-body">
+                                    <div class="po-grid-row-1">
+                                        <div class="po-number-grid">
+                                            <div class="mb-3">
+                                                <label for="po-number" class="form-label fs-7">PO Number</label>
+                                                <input type="text"
+                                                    class="form-control fs-7"
+                                                    id="customer-code"
+                                                    name="customer_code"
+                                                    maxlength="10"
+                                                    readonly
+                                                    required
+                                                    disabled
+                                                    value="{{ purchase_order.po_number.split('-')[0] if purchase_order.po_number else '' }}"
+                                                >
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label">&nbsp;</label>
+                                                <input type="text"
+                                                    class="form-control fs-7"
+                                                    id="po-number"
+                                                    name="po_number"
+                                                    maxlength="20"
+                                                    oninput="this.value = this.value.toUpperCase()"
+                                                    required
+                                                    value="{{ purchase_order.po_number.split('-')[1] if purchase_order.po_number else '' }}"
+                                                >
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label">&nbsp;</label>
+                                                <input type="text"
+                                                    class="form-control fs-7"
+                                                    id="po-id"
+                                                    name="po_id"
+                                                    required
+                                                    readonly
+                                                    disabled
+                                                    value="{{ purchase_order.id }}">
+                                            </div>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="customer" class="form-label fs-7">Customer</label>
+                                            <select class="form-select fs-7" id="customer-id" name="customer_id">
+                                                <option value="">-- No customer selected --</option>
+                                                {# Show active customers: code - name #}
+                                                {% for customer in customers %}
+                                                    
+                                                    <option value="{{ customer.id }}"
+                                                        data-customer-code="{{ customer.code }}"
+                                                        {% if customer.id == purchase_order.customer_id %}selected{% endif %}>
+                                                        {{ customer.code }} — {{ customer.name }}
+                                                    </option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="order-date" class="form-label fs-7">Order Date</label>
+                                            <input type="text" 
+                                                id="order-date" 
+                                                name="order_date"
+                                                class="form-control fs-7" 
+                                                placeholder="Select order date"
+                                                required 
+                                                readonly="readonly"
+                                                value="{{ purchase_order.order_date if purchase_order.order_date else '' }}"
+                                            >
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="due-date" class="form-label fs-7">Due Date</label>
+                                            <input type="text" 
+                                                id="due-date" 
+                                                name="due_date"
+                                                class="form-control fs-7" 
+                                                placeholder="Select due date" 
+                                                required
+                                                readonly="readonly"
+                                                value="{{ purchase_order.due_date if purchase_order.due_date else '' }}"
+                                                >
+                                        </div>
+                                    </div>   
+                                    <div class="po-grid-row-2">
+                                        <div class="mb-3">
+                                            <label class="form-label fs-7" for="form-file-multi">Attachments</label>
+                                            <input class="form-control fs-7" type="file" id="po-files" name="po_files" multiple="">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="new-garment-job-description" class="form-label fs-7">
+                                                Notes
+                                            </label>
+                                            <textarea class="form-control fs-7"
+                                                    id="new-garment-job-description"
+                                                    name="description"
+                                                    style="height: 1rem"
+                                            >{{ purchase_order.notes if purchase_order.notes else '' }}</textarea>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="po-add-item-button">
+                                    <button type="button" class="btn btn-sm btn-outline-success mb-2" id="btn-add-po-item" disabled>+ Add item</button>
+                                </div>
+                                <div class="po-table-wrapper">
+                                    <table id="po-line-items" name="po_line_items">
+                                        <thead>
+                                                <tr>
+                                                    <th scope="col">Code</th>
+                                                    <th scope="col">Garment Type</th>
+                                                    <th scope="col">Style Name</th>
+                                                    <th scope="col">Size</th>
+                                                    <th scope="col">Color</th>
+                                                    <th scope="col">Quantity</th>
+                                                    <th scope="col">Unit Price</th>
+                                                    <th scope="col" class="text-end"></th>
+                                                </tr>
+                                            </thead>
+                                        <tbody id="po-line-items-body">
+                                            <tr data-row-saved="false" data-row-number="1">
+                                                <td style="width: 200px;">
+                                                    <input type="text" class="form-control fs-7" id="code" name="code" readonly disabled></td>
+                                                <td style="width: 300px">
+                                                    <select class="form-select fs-7" id="garment-type-id" name="garment_type_id" disabled>
+                                                        <option value="">-- No garment type selected --</option>
+                                                        {# Show active garment types: code - name #}
+                                                        {% for garment_type in garment_types %}
+                                                            <option value="{{ garment_type.id }}"
+                                                                data-garment-type-code="{{ garment_type.code }}"
+                                                            >
+                                                                {{ garment_type.code }} — {{ garment_type.name }}
+                                                            </option>
+                                                        {% endfor %}
+                                                    </select>
+                                                </td>
+                                                <td style="width: 300px">
+                                                    <input type="text" class="form-control fs-7" id="style-name" name="style_name" disabled>
+                                                </td>
+                                                <td style="width: 100px;">
+                                                    <input type="text" class="form-control fs-7" id="size" name="size" disabled>
+                                                </td>
+                                                <td style="width: 150px;">
+                                                    <input type="text" class="form-control fs-7" id="color" name="color" disabled>
+                                                </td>
+                                                <td style="width: 100px;">
+                                                    <input type="number" class="form-control fs-7" id="quantity" name="quantity" min="0" step="1" disabled>
+                                                </td>
+                                                <td style="width: 100px;">
+                                                    <input type="number" class="form-control fs-7" id="unir-price" name="unit-price" value="0.00" min="0" step="0.01" disabled>
+                                                </td>
+                                                <td class="text-end">
+                                                    <div style="display: inline-flex; align-items: center; gap: 0.1rem; flex-wrap: nowrap;">
+                                                        <button type="button" 
+                                                            class="btn btn-sm btn-outline-success" 
+                                                            title="Save" 
+                                                            data-row-save
+                                                            disabled
+                                                        >
+                                                        <i class="bi bi-check"></i></button>
+                                                        <button type="button" 
+                                                            class="btn btn-sm btn-outline-danger" 
+                                                            title="Remove" 
+                                                            data-row-remove
+                                                            disabled
+                                                        >
+                                                        <i class="bi bi-x"></i></button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div class="form-footer">
+                                    <div>
+                                        <span class="fs-7">
+                                            Created By: {{ created_by_worker_name if created_by_worker_name else current_user.username }}
+                                        </span><br>
+                                        <span class="fs-7">
+                                            Created At: {{ purchase_order.created_at.strftime("%Y-%m-%d %I:%M %p") }}
+                                        </span>
+                                    </div>
+                                    <div class="text-end">
+                                        <button type="button" 
+                                            class="btn btn-danger"
+                                            id="btn-cancel-po"
+                                            title="Cancel purchase order"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#modal-cancel-po"
+                                        >Cancel</button>
+                                        <button type="submit" class="btn btn-primary" title="Save purchase order">Save</button>
+                                    </div>
+                                </div>
+
+                                <!--end::Card Body-->
+                            </form>
+                            <!-- end::Form -->
+                        </div>
+                        <!--end::Card-->
+                    </div>
+                    <!-- /.col -->
+                </div>
+                <!--end::Row-->
+
+                <!--begin::Confirm-->
+                <div class="modal fade" 
+                    id="modal-cancel-po" 
+                    tabindex="-1" 
+                    aria-labelledby="modal-cancel-po-label" 
+                    style="display: none;" aria-hidden="true"
+                >
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <form id="modal-cancel-po"
+                                action="#"
+                                method="post">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <div class="modal-header">
+                                    <h5 class="modal-title fs-6" id="modal-cancel-po-label">
+                                        Cancel purchase order?
+                                    </h5>
+                                    <button type="button"
+                                            class="btn-close"
+                                            data-bs-dismiss="modal"
+                                            aria-label="Close">
+                                    </button>
+                                </div>
+                                <div class="modal-body fs-7">
+                                    <span id="modal-po-message">
+                                        This will delete delete the purchase order.
+                                        <br><br>
+                                        Click <b>Confirm</b> to proceed.
+                                    </span>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-primary">Confirm</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                <!--end::Confirm-->
+
+            </div>
+            <!--end::Container-->
+        </div>
+        <!--end::App Content-->
+
+    </main>
+    <!--end::App Main-->
+
+    <!--begin::Footer-->
+    {% include 'footer.html' %}
+    <!--end::Footer-->
+
+</div>
+<!--end::App Wrapper-->
+
+<!--begin:: toast message-->
+{% include 'toast-message.html' %}
+<!--end:: toast message-->
+
+<!--begin::Script-->
+{% include 'script.html' %}
+<!--end::Script-->
+
+<script src="{{ url_for('static', filename='js/page-purchase-order-create.js') }}" defer></script>
+
+</body>
+<!--end::Body-->
+</html>
