@@ -132,6 +132,43 @@ def list_purchase_orders():
         max_per_page=50,
     )
 
+    # Load display names for the current page, including a username fallback when no worker is linked.
+    purchase_order_ids = [purchase_order.id for purchase_order in pagination.items]
+    customer_name_by_po_id = {}
+    creator_name_by_po_id = {}
+    if purchase_order_ids:
+        display_rows = db.session.execute(
+            db.select(
+                models.PurchaseOrder.id.label("purchase_order_id"),
+                models.Customer.name.label("customer_name"),
+                models.User.username.label("creator_username"),
+                models.Worker.first_name,
+                models.Worker.last_name,
+            )
+            .outerjoin(
+                models.Customer,
+                models.PurchaseOrder.customer_id == models.Customer.id,
+            )
+            .outerjoin(
+                models.User,
+                models.PurchaseOrder.created_by_user_id == models.User.id,
+            )
+            .outerjoin(
+                models.Worker,
+                models.User.worker_id == models.Worker.id,
+            )
+            .where(models.PurchaseOrder.id.in_(purchase_order_ids))
+        ).all()
+
+        for row in display_rows:
+            customer_name_by_po_id[row.purchase_order_id] = row.customer_name or ""
+            worker_name = " ".join(
+                part for part in (row.first_name, row.last_name) if part
+            )
+            creator_name_by_po_id[row.purchase_order_id] = (
+                worker_name or row.creator_username or ""
+            )
+
     # Send purchase order records and page controls to the template.
     return render_template(
         "purchase-orders.html",
@@ -141,60 +178,69 @@ def list_purchase_orders():
         search_field=search_field,
         sort_by=sort_by,
         sort_direction=sort_direction,
+        customer_name_by_po_id=customer_name_by_po_id,
+        creator_name_by_po_id=creator_name_by_po_id,
     )
 
 #=========================== PURCHASE ORDER READ AND VALIDATE FORM ===========================
-def read_purchase_order_form(purchase_order_id=None):
-    # Read and normalize values submitted by the purchase order form.
-    po_number = (request.form.get("po_number") or "").strip() or None
-    order_date_value = (request.form.get("order_date") or "").strip() or None
-    due_date_value = (request.form.get("due_date") or "").strip() or None
-    notes = (request.form.get("notes") or "").strip() or None
-    customer_id = (request.form.get("customer_id", type=int) or None)
+def read_purchase_order_form(purchase_order_id):
+    # Read the editable PO suffix and form values; derive customer code from the database.
+    po_number_suffix = (request.form.get("po_number") or "").strip().upper()
+    order_date_value = (request.form.get("order_date") or "").strip()
+    due_date_value = (request.form.get("due_date") or "").strip()
+    notes = (request.form.get("notes") or request.form.get("description") or "").strip() or None
+    raw_customer_id = (request.form.get("customer_id") or "").strip()
 
-    # Convert browser date strings for both initial draft creation and later edits.
-    order_date = None
-    if order_date_value:
-        try:
-            order_date = date.fromisoformat(order_date_value)
-        except ValueError:
-            return None, "Enter a valid order date."
+    # Validate the entered PO number component before composing its final unique value.
+    if not po_number_suffix:
+        return None, "Purchase order number is required."
+    if len(po_number_suffix) > 20:
+        return None, "The entered purchase order number must be 20 characters or fewer."
 
-    due_date = None
-    if due_date_value:
-        try:
-            due_date = date.fromisoformat(due_date_value)
-        except ValueError:
-            return None, "Enter a valid due date."
+    # Parse the selected customer ID and confirm that its customer record exists.
+    try:
+        customer_id = int(raw_customer_id)
+    except (TypeError, ValueError):
+        return None, "Select a valid customer."
+    if customer_id <= 0:
+        return None, "Select a valid customer."
 
-    # A purchase order starts as Drafted; apply these save checks during editing.
-    if purchase_order_id is not None:
-        # Purchase order numbers are required when saving a purchase_order.
-        if not po_number:
-            return None, "Purchase order number is required."
-        if len(po_number) > 50:
-            return None, "Purchase order number must be 50 characters or fewer."
+    customer = db.session.get(models.Customer, customer_id)
+    if customer is None:
+        return None, "The selected customer does not exist."
 
-        # Check whether the concatenated po_number already exist.
-        po_number_query = db.select(models.PurchaseOrder.id).where(
-            models.PurchaseOrder.po_number == po_number,
+    # Require and parse both dates when saving the PO details.
+    if not order_date_value:
+        return None, "Order date is required."
+    try:
+        order_date = date.fromisoformat(order_date_value)
+    except ValueError:
+        return None, "Enter a valid order date."
+
+    if not due_date_value:
+        return None, "Due date is required."
+    try:
+        due_date = date.fromisoformat(due_date_value)
+    except ValueError:
+        return None, "Enter a valid due date."
+
+    # Include the customer code and draft ID in the final unique PO number.
+    po_number_value = f"{customer.code}-{po_number_suffix}-{purchase_order_id}"
+    if len(po_number_value) > 50:
+        return None, "The generated purchase order number exceeds 50 characters."
+
+    # The global unique constraint applies to the generated number, excluding this PO.
+    duplicate_id = db.session.execute(
+        db.select(models.PurchaseOrder.id).where(
+            models.PurchaseOrder.po_number == po_number_value,
             models.PurchaseOrder.id != purchase_order_id,
         )
-        if db.session.execute(po_number_query).scalar_one_or_none() is not None:
-            return None, "A purchase order with this number already exists."
-    
-    # Return the code for creates and editable fields only for updates.
-    if purchase_order_id is None:
-        return {
-            "po_number": po_number,
-            "order_date": order_date,
-            "due_date": due_date,
-            "customer_id": customer_id,
-            "notes": notes,
-        }, None
+    ).scalar_one_or_none()
+    if duplicate_id is not None:
+        return None, "A purchase order with this number already exists."
 
     return {
-        "po_number": po_number,
+        "po_number": po_number_value,
         "order_date": order_date,
         "due_date": due_date,
         "customer_id": customer_id,
@@ -203,7 +249,7 @@ def read_purchase_order_form(purchase_order_id=None):
 
 
 #=========================== PURCHASE ORDER DRAFT FORM ===========================
-@purchase_orders_bp.get("/purchase_orders/<int:purchase_order_id>/create")
+@purchase_orders_bp.get("/purchase_orders/<int:purchase_order_id>/form")
 @login_required
 def purchase_order_create_form(purchase_order_id):
     # Load the draft selected by the New PO flow.
@@ -213,13 +259,36 @@ def purchase_order_create_form(purchase_order_id):
 
     # Supply customers for the form and their codes for front-end PO number generation.
     customers = db.session.execute(
-        db.select(models.Customer).order_by(models.Customer.name.asc())
+        db.select(models.Customer).where(models.Customer.status=="Active").order_by(models.Customer.name.asc())
     ).scalars().all()
 
+    # Supply garment types for the form.
+    garment_types = db.session.execute(
+        db.select(models.GarmentType).where(models.GarmentType.status=="Active").order_by(models.GarmentType.name.asc())
+    ).scalars().all()
+
+    # Load the worker linked to the user who created this purchase order.
+    created_by_worker = db.session.execute(
+        db.select(models.Worker)
+        .join(
+            models.User,
+            models.User.worker_id == models.Worker.id,
+        )
+        .where(models.User.id == purchase_order.created_by_user_id)
+    ).scalar_one_or_none()
+
+    created_by_worker_name = (
+        f"{created_by_worker.first_name} {created_by_worker.last_name}"
+        if created_by_worker
+        else None
+    )
+
     return render_template(
-        "purchase-order-create.html",
+        "purchase-order-form.html",
         purchase_order=purchase_order,
         customers=customers,
+        garment_types=garment_types,
+        created_by_worker_name=created_by_worker_name,
     )
 
 
@@ -291,7 +360,7 @@ def edit_purchase_order(purchase_order_id):
 
     if error:
         flash(error, "danger")
-        return redirect(url_for("purchase_orders.list_purchase_orders"))
+        return redirect(url_for("purchase_orders.purchase_order_create_form", purchase_order_id=purchase_order_id))
 
     # Compare editable fields before touching updated_at or writing an audit row.
     changed_values = {
@@ -303,7 +372,7 @@ def edit_purchase_order(purchase_order_id):
     # Stop without changing anything when no editable field is different.
     if not changed_values:
         flash("No changes were made.", "info")
-        return redirect(url_for("purchase_orders.list_purchase_orders"))
+        return redirect(url_for("purchase_orders.purchase_order_create_form", purchase_order_id=purchase_order_id))
 
     # Capture the original values for the audit log.
     old_values = snapshot_record(purchase_order)
@@ -341,7 +410,7 @@ def edit_purchase_order(purchase_order_id):
             "danger",
         )
 
-    return redirect(url_for("purchase_orders.list_purchase_orders"))
+    return redirect(url_for("purchase_orders.purchase_order_create_form", purchase_order_id=purchase_order_id))
 
 
 #=========================== PURCHASE ORDER DELETE ===========================

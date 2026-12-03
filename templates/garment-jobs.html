@@ -27,7 +27,7 @@
                         <li class="breadcrumb-item"><a href="{{ url_for('index')}}">Home</a></li>
                         <li class="breadcrumb-item"><a href="#">System Setup</a></li>
                         <li class="breadcrumb-item"><a href="{{ url_for('garment_types.list_garment_types') }}">Garment Types</a></li>
-                        <li class="breadcrumb-item active" aria-current="page">Garment Jobs{% if garment_type_name %} — {{ garment_type_name }}{% endif %}</li>
+                        <li class="breadcrumb-item active" aria-current="page">Job Template{% if garment_type_name %} — {{ garment_type_name }}{% endif %}</li>
                     </ol>
                 </li>
             </ul>
@@ -107,7 +107,7 @@
                                             <tr>
                                                 <th scope="col" style="width: 150px;">Sequence #</th>
                                                 <th scope="col">Job Name</th>
-                                                <th scope="col">Rate per Unit</th>
+                                                <th scope="col">Rate per Piece</th>
                                                 <th scope="col">Description</th>
                                                 <th scope="col">Created At</th>
                                                 <th scope="col">Updated At</th>
@@ -301,7 +301,7 @@
                                         </div>
                                         <div class="modal-body-column">
                                             <div class="mb-3">
-                                                <label for="new-garment-job-rate-per-unit" class="form-label">Rate per Unit</label>
+                                                <label for="new-garment-job-rate-per-unit" class="form-label">Rate per Piece</label>
                                                 <input type="number"
                                                     class="form-control fs-7"
                                                     id="new-garment-job-rate-per-unit"

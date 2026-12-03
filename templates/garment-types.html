@@ -135,8 +135,8 @@
                                             <tr>
                                                 <td class="text-primary" style="font-weight:500;">
                                                     <a href="{{ url_for('garment_jobs.list_garment_jobs', garment_type_id=garment_type.id, garment_type_name=garment_type.name) }}"
-                                                        title="Manage garment jobs for {{ garment_type.name }}"
-                                                        aria-label="Manage garment jobs for {{ garment_type.name }}"
+                                                        title="Manage job template for {{ garment_type.name }}"
+                                                        aria-label="Manage job template for {{ garment_type.name }}"
                                                     >
                                                         {{ garment_type.code }}
                                                     </a>
@@ -153,7 +153,8 @@
                                                 <td>{{ garment_type.created_at.strftime("%Y-%m-%d %I:%M %p") }}</td>
                                                 <td>{{ garment_type.updated_at.strftime("%Y-%m-%d %I:%M %p") }}</td>
                                                 <td class="text-end">
-                                                    <button type="button" title="Edit"
+                                                    <button type="button" 
+                                                        title="Edit {{ garment_type.name }}"
                                                         class="btn btn-sm btn-outline-secondary"
                                                         aria-label="Edit {{ garment_type.name }}"
                                                         data-bs-toggle="modal"
@@ -165,7 +166,8 @@
                                                         data-garment-type-status="{{ garment_type.status }}">
                                                         <i class="bi bi-pencil" aria-hidden="true"></i>
                                                     </button>
-                                                    <button type="button" title="Delete"
+                                                    <button type="button" 
+                                                        title="Delete {{ garment_type.name }}"
                                                         class="btn btn-sm btn-outline-danger"
                                                         aria-label="Delete {{ garment_type.name }}"
                                                         data-bs-toggle="modal"

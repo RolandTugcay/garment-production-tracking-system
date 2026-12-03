@@ -70,7 +70,7 @@
                                                         <option value="code"
                                                             {% if search_field == "po_number" %}selected{% endif %}>PO Number</option>
                                                         <option value="customer_name"
-                                                            {% if search_field == "worker_class" %}selected{% endif %}>Customer Name</option>
+                                                            {% if search_field == "customer_name" %}selected{% endif %}>Customer Name</option>
                                                         <option value="hire_date"
                                                             {% if search_field == "order_date" %}selected{% endif %}>Order Date</option>
                                                         <option value="hire_date"
@@ -104,10 +104,12 @@
                                     </div>
                                     <div class="col-12 col-md-4">
                                         <div class="d-flex flex-wrap justify-content-md-end gap-2">
-                                            <form action="{{ url_for('purchase_orders.create_purchase_order') }}"
-                                                method="Post">
-                                                <button type="submit" class="btn btn-sm btn-primary"  
-                                                    title="Create new PO">
+                                                <button type="button" 
+                                                    class="btn btn-sm btn-primary" 
+                                                    title="Create new PO"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#modal-create-po"
+                                                >
                                                     <i class="bi bi-plus me-1" aria-hidden="true"></i>New
                                                 </button>
                                             </form>
@@ -156,11 +158,7 @@
                                             {% for purchase_order in purchase_orders %}
                                             <tr>
                                                 <td class="text-primary" style="font-weight:500;">{{ purchase_order.po_number }}</td>
-                                                <td>{{ customer_name
-                                                        | selectattr('id', 'equalto', purchase_order.customer_id)
-                                                        | map(attribute='name')
-                                                        | first }}
-                                                </td>
+                                                <td>{{ customer_name_by_po_id.get(purchase_order.id, "") }}</td>
                                                 <td>{{ purchase_order.order_date or "" }}</td>
                                                 <td>{{ purchase_order.due_date or "" }}</td>
                                                 <td>
@@ -179,33 +177,49 @@
                                                     {% endif %}
                                                 </td>
                                                 <td>{{ purchase_order.notes or "" }}</td>
-                                                <td>{{ created_by_worker_name
-                                                        | selectattr('id', 'equalto', purchase_order.customer_id)
-                                                        | map(attribute='first_name')
-                                                        | first }}
-                                                </td>
+                                                <td>{{ creator_name_by_po_id.get(purchase_order.id, "") }}</td>
                                                 <td>{{ purchase_order.created_at.strftime("%Y-%m-%d %I:%M %p") }}</td>
                                                 <td>{{ purchase_order.updated_at.strftime("%Y-%m-%d %I:%M %p") }}</td>
+                                                {% set can_manage_po = (
+                                                    purchase_order.status not in ('Drafted', 'Received')
+                                                    or current_user.id == purchase_order.created_by_user_id
+                                                ) %}
                                                 <td class="text-end">
-                                                    <button type="button" title="Edit"
+                                                    {% if can_manage_po %}
+                                                    <a href="{{ url_for('purchase_orders.purchase_order_create_form', purchase_order_id=purchase_order.id) }}"
                                                         class="btn btn-sm btn-outline-secondary"
-                                                        aria-label="Edit {{ purchase_order.po_number }}"
-                                                        >
-                                                        <a href="{{ url_for('purchase_orders.purchase_order_create_form', purchase_order_id=purchase_order.id) }}">
-                                                        </a>
-                                                        <i class="bi bi-pencil" aria-hidden="true"></i>
-                                                    </button>
-                                                    <button type="button" title="Delete"
-                                                        class="btn btn-sm btn-outline-danger"
-                                                        aria-label="Delete {{ purchase_order.first_name }} {{ purchase_order.last_name }}"
-                                                        data-bs-toggle="modal"
-                                                        data-bs-target="#modal-delete-worker"
-                                                        data-delete-url="{{ url_for('workers.delete_worker', worker_id=purchase_order.id) }}"
-                                                        data-worker-id="{{ purchase_order.id }}"
-                                                        data-worker-first-name="{{ purchase_order.first_name }}"
-                                                        data-worker-last-name="{{ purchase_order.last_name }}"
-                                                        {% set in_use = purchase_order.id in used_worker_ids %}
-                                                        {% if in_use %}disabled{% endif %}>
+                                                        aria-label="Edit {{ purchase_order.po_number or purchase_order.id }}"
+                                                        title="Edit {{ purchase_order.po_number or purchase_order.id }}"
+                                                    ><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                                                    {% else %}
+                                                    <button type="button"
+                                                            class="btn btn-sm btn-outline-secondary"
+                                                            aria-label="Edit {{ purchase_order.po_number or purchase_order.id }}"
+                                                            title="Edit {{ purchase_order.po_number or purchase_order.id }}"
+                                                            disabled
+                                                    ><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                                                    {% endif %}
+
+                                                    {% set can_delete_po = (
+                                                        purchase_order.status in ('Drafted', 'Received')
+                                                        and current_user.id == purchase_order.created_by_user_id
+                                                    ) %}
+
+                                                    <button type="button"
+                                                            class="btn btn-sm btn-outline-danger"
+                                                            aria-label="Delete purchase order {{ purchase_order.po_number or purchase_order.id }}"
+                                                            title="Delete purchase order"
+
+                                                            {% if can_delete_po %}
+                                                                data-bs-toggle="modal"
+                                                                data-bs-target="#modal-delete-purchase-order"
+                                                                data-delete-url="{{ url_for('purchase_orders.delete_purchase_order', purchase_order_id=purchase_order.id) }}"
+                                                                data-purchase-order-id="{{ purchase_order.id }}"
+                                                                data-purchase-order-number="{{ purchase_order.po_number or '' }}"
+                                                            {% else %}
+                                                                disabled
+                                                            {% endif %}>
+                                                            
                                                         <i class="bi bi-trash" aria-hidden="true"></i>
                                                     </button>
                                                 </td>
@@ -246,7 +260,6 @@
                                                         sort=sort_by, 
                                                         direction=sort_direction,
                                                         search_field=search_field,
-                                                        worker_class_id=worker_class_id,
                                                         q=search_query
                                                     ) }}"
                                                     aria-label="Previous">«</a>
@@ -272,7 +285,6 @@
                                                                 sort=sort_by, 
                                                                 direction=sort_direction,
                                                                 search_field=search_field,
-                                                                worker_class_id=worker_class_id,
                                                                 q=search_query
                                                             ) }}">
                                                             {{ page_num }}
@@ -294,7 +306,6 @@
                                                     sort=sort_by, 
                                                     direction=sort_direction,
                                                     search_field=search_field,
-                                                    worker_class_id=worker_class_id,
                                                     q=search_query
                                                 ) }}"
                                                 aria-label="Next">»</a>
@@ -315,8 +326,52 @@
                 </div>
                 <!--end::Row-->
 
+
+                <!--begin::Confirm Create Modal-->
+                <div class="modal fade" 
+                    id="modal-create-po" 
+                    tabindex="-1" 
+                    aria-labelledby="modal-create-po-label" 
+                    style="display: none;" aria-hidden="true"
+                >
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <form id="modal-create-po"
+                                action="{{ url_for('purchase_orders.create_purchase_order') }}"
+                                data-create-url="{{ url_for('purchase_orders.create_purchase_order') }}"
+                                method="post">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <div class="modal-header">
+                                    <h5 class="modal-title fs-6" id="modal-create-po-label">
+                                        Create new purchase order?
+                                    </h5>
+                                    <button type="button"
+                                            class="btn-close"
+                                            data-bs-dismiss="modal"
+                                            aria-label="Close">
+                                    </button>
+                                </div>
+                                <div class="modal-body fs-7">
+                                    <span>
+                                        Click <b>Confirm</b> button and proceed to the purchase order create form.
+                                    </span>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                                        Cancel
+                                    </button>
+                                    <button type="submit" class="btn btn-primary">Confirm</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                <!--end::Confirm Create Modal-->
+
                 <!--begin::Delete Modal-->
-                <div class="modal fade" id="modal-delete-purchase-order" tabindex="-1" aria-labelledby="modal-delete-purchase-order-label" aria-hidden="true">
+                <div class="modal fade" id="modal-delete-purchase-order" 
+                    tabindex="-1" 
+                    aria-labelledby="modal-delete-purchase-order-label" aria-hidden="true">
                     <div class="modal-dialog">
                         <div class="modal-content">
                             <form id="purchase-order-form-del"
@@ -324,7 +379,7 @@
                                 method="post">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <div class="modal-header">
-                                    <h5 class="modal-title fs-6" id="modal-delete-purchase-order-label">Delete purchase-order</h5>
+                                    <h5 class="modal-title fs-6" id="modal-delete-purchase-order-label">Delete purchase order</h5>
                                     <button
                                     type="button"
                                     class="btn-close"
@@ -333,7 +388,7 @@
                                     ></button>
                                 </div>
                                 <div class="modal-body">
-                                    <p class="mb-0 fs7" id="modal-delete-purchase-order-message"></p>
+                                    <p class="mb-0 fs-7" id="modal-delete-purchase-order-message"></p>
                                 </div>
                                 <div class="modal-footer">
                                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -368,7 +423,7 @@
 {% include 'script.html' %}
 <!--end::Script-->
 
-<script src="{{ url_for('static', filename='js/page-workers.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/page-purchase-orders.js') }}" defer></script>
 
 </body>
 <!--end::Body-->

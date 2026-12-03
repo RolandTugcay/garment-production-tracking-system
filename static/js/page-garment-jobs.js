@@ -7,7 +7,7 @@ if (garmentJobRateInput) {
         const decimalPart = garmentJobRateInput.value.split(".")[1] || "";
         garmentJobRateInput.setCustomValidity(
             decimalPart.length > 2
-                ? "Rate per unit can have no more than 2 decimal places."
+                ? "Rate per piece can have no more than 2 decimal places."
                 : "",
         );
     };

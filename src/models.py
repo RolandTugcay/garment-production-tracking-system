@@ -191,9 +191,9 @@ class CustomerContact(db.Model):
     __table_args__ = (
         Index(
             "uq_customer_contacts_one_primary_per_customer",
-            "id",
+            "customer_id",
             unique=True,
-            postgresql_where=text("is_primary = 'Yes'"),
+            postgresql_where=text("is_primary = 'Yes' AND customer_id IS NOT NULL"),
         ),
         {"schema": "public"},
     )
@@ -285,6 +285,11 @@ class GarmentJob(db.Model):
             "name",
             name="uq_garment_job_templates_type_name",
         ),
+        UniqueConstraint(
+            "garment_type_id",
+            "sequence_number",
+            name="uq_garment_job_templates_type_seq_num",
+        ),
         {"schema": "public"},
     )
 
@@ -325,12 +330,6 @@ class GarmentJob(db.Model):
         nullable=False,
         server_default=db.func.current_timestamp(),
     )
-
-    UniqueConstraint(
-        "garment_type_id",
-        "sequence_number",
-        name="uq_garment_job_templates_type_seq_num",
-    ),
 
     def __repr__(self):
         return f"<GarmentJob {self.id}: {self.name}>"
@@ -397,5 +396,63 @@ class PurchaseOrder(db.Model):
 
     def __repr__(self):
         return f"<PurchaseOrder {self.po_number}>"
+
+
+#===================== PURCHASE ORDER ITEMS =====================
+class PurchaseOrderItem(db.Model):
+    __tablename__ = "purchase_order_items"
+    __table_args__ = (
+        UniqueConstraint("code", name="purchase_order_items_code_key"),
+        {"schema": "public"},
+    )
+
+    id = db.Column(
+        db.Integer,
+        Identity(always=False),
+        primary_key=True,
+    )
+
+    purchase_order_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.purchase_order.id",
+            name="fk_purchase_order_items_order",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    garment_type_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.garment_types.id",
+            name="fk_purchase_order_items_garment_type",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    code = db.Column(db.String(50), nullable=False)
+    style_name = db.Column(db.String(100), nullable=False)
+    color = db.Column(db.String(50))
+    size = db.Column(db.String(20))
+    quantity = db.Column(db.Integer, nullable=False)
+    unit_price = db.Column(Numeric(10, 2))
+
+    created_at = db.Column(
+        db.DateTime(timezone=False),
+        nullable=False,
+        server_default=db.func.current_timestamp(),
+    )
+    updated_at = db.Column(
+        db.DateTime(timezone=False),
+        nullable=False,
+        server_default=db.func.current_timestamp(),
+    )
+
+    def __repr__(self):
+        return f"<PurchaseOrderItem {self.code}: {self.style_name}>"
 
 

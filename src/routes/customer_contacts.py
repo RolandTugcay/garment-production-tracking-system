@@ -168,6 +168,15 @@ def clear_other_primary_contacts(customer_id, *, exclude_contact_id=None):
             ),
         )
 
+
+def lock_customer_for_primary_contact(customer_id):
+    """Serialize primary-contact changes for one customer."""
+    return db.session.execute(
+        db.select(models.Customer.id)
+        .where(models.Customer.id == customer_id)
+        .with_for_update()
+    ).scalar_one_or_none()
+
 #==================== CUSTOMER CONTACT: CREATE ====================
 # Create a contact and its audit row in the same transaction.
 @customer_contacts_bp.post("/customer-contacts")
@@ -180,6 +189,8 @@ def create_customer_contact():
     contact = models.CustomerContact(**values)
     try:
         if contact.is_primary == "Yes":
+            if lock_customer_for_primary_contact(contact.customer_id) is None:
+                return mutation_error("The selected customer does not exist.", 404)
             clear_other_primary_contacts(contact.customer_id)
 
         db.session.add(contact)
@@ -260,6 +271,9 @@ def update_customer_contact(contact_id):
 
     old_values = snapshot_record(contact)
     try:
+        if values["is_primary"] == "Yes":
+            if lock_customer_for_primary_contact(values["customer_id"]) is None:
+                return mutation_error("The selected customer does not exist.", 404)
         for field, value in changed_values.items():
             setattr(contact, field, value)
 
