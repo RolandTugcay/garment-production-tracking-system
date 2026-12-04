@@ -286,6 +286,18 @@ th.sort-desc .bi-chevron-down {
     font-weight: 700;
 }
 
+.po-status {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-left: auto;
+}
+
+.po-status-label {
+    color: #3d3d3d;
+    font-size: 0.9rem;
+}
+
 .form-footer {
     display: grid;
     grid-template-columns: 1fr 1fr;

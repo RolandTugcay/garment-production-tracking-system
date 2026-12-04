@@ -48,6 +48,49 @@ class AuditLog(db.Model):
     change_summary = db.Column(db.String(500))
     request_id = db.Column(db.String(100))
 
+#===================== ATTACHMENTS =====================
+class Attachment(db.Model):
+    __tablename__ = "attachments"
+    __table_args__ = {"schema": "public"}
+
+    id = db.Column(
+        db.Integer,
+        Identity(always=False),
+        primary_key=True,
+    )
+
+    uploaded_by_user_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.users.id",
+            name="fk_attachments_uploaded_by",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    entity_name = db.Column(db.String(50), nullable=False)
+    entity_record_id = db.Column(db.Integer, nullable=False)
+    file_name = db.Column(db.String(255), nullable=False)
+    storage_path = db.Column(db.String(500), nullable=False)
+    content_type = db.Column(db.String(100))
+    file_size_bytes = db.Column(BigInteger)
+
+    created_at = db.Column(
+        db.DateTime(timezone=False),
+        nullable=False,
+        server_default=db.func.current_timestamp(),
+    )
+    updated_at = db.Column(
+        db.DateTime(timezone=False),
+        nullable=False,
+        server_default=db.func.current_timestamp(),
+    )
+
+    def __repr__(self):
+        return f"<Attachment {self.id}: {self.file_name}>"
+
 #===================== USERS =====================
 class User(UserMixin, db.Model):
     __tablename__ = "users"
@@ -401,10 +444,7 @@ class PurchaseOrder(db.Model):
 #===================== PURCHASE ORDER ITEMS =====================
 class PurchaseOrderItem(db.Model):
     __tablename__ = "purchase_order_items"
-    __table_args__ = (
-        UniqueConstraint("code", name="purchase_order_items_code_key"),
-        {"schema": "public"},
-    )
+    __table_args__ = {"schema": "public"}
 
     id = db.Column(
         db.Integer,

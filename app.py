@@ -34,6 +34,8 @@ app.register_blueprint(routes.customer_contacts_bp)
 app.register_blueprint(routes.garment_types_bp)
 app.register_blueprint(routes.garment_jobs_bp)
 app.register_blueprint(routes.purchase_orders_bp)
+app.register_blueprint(routes.purchase_order_form_bp)
+
 
 #=========================== LOGIN ===========================
 @login_manager.user_loader

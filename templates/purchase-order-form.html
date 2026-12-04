@@ -57,10 +57,13 @@
 
                         <!--begin::Card-->
                         <div class="form-container">
-                            <form action="{{ url_for('purchase_orders.edit_purchase_order', purchase_order_id=purchase_order.id) }}"
+                            <form action="{{ url_for('purchase_order_form.save_purchase_order_form', purchase_order_id=purchase_order.id) }}"
                                method="POST"
+                               enctype="multipart/form-data"
+                               data-po-canceled="{{ 'true' if purchase_order.status|trim|lower == 'canceled' else 'false' }}"
                             >
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" id="new-purchase-order-items" name="new_purchase_order_items" value="[]">
                                 <!--begin::Card Header-->
                                 <div class="form-header">
                                     {% if purchase_order.po_number %}
@@ -68,7 +71,22 @@
                                     {% else %}                                
                                     <h1>New Purchase Order</h1>                                
                                     {% endif %}
-                                    <span style="color: #3d3d3d; font-size: 0.9rem;">Status: <strong>{{ purchase_order.status }}</strong></span>
+                                    <div class="po-status">
+                                        <span class="po-status-label">Status:</span>
+                                        {% if purchase_order.status == 'Drafted' %}
+                                            <span class="badge gray">{{ purchase_order.status }}</span>
+                                        {% elif purchase_order.status == 'Received'%}
+                                            <span class="badge yellow">{{ purchase_order.status }}</span>
+                                        {% elif purchase_order.status == 'In-production' %}
+                                            <span class="badge green">{{ purchase_order.status }}</span>
+                                        {% elif purchase_order.status == 'Partially Completed' %}
+                                            <span class="badge blue">{{ purchase_order.status }}</span>
+                                        {% elif purchase_order.status == 'Completed' %}
+                                            <span class="badge blue">{{ purchase_order.status }}</span>
+                                        {% elif purchase_order.status == 'Canceled'%}
+                                            <span class="badge red">{{ purchase_order.status }}</span>
+                                        {% endif %}
+                                    </div>
                                 </div>
                                 <!--end::Card Header-->
 
@@ -87,7 +105,7 @@
                                                     readonly
                                                     required
                                                     disabled
-                                                    value="{{ purchase_order.po_number.split('-')[0] if purchase_order.po_number else '' }}"
+                                                    value="{{ customer_code if customer_code else '' }}"
                                                 >
                                             </div>
                                             <div class="mb-3">
@@ -99,7 +117,7 @@
                                                     maxlength="20"
                                                     oninput="this.value = this.value.toUpperCase()"
                                                     required
-                                                    value="{{ purchase_order.po_number.split('-')[1] if purchase_order.po_number else '' }}"
+                                                    value="{{ po_number if po_number else '' }}"
                                                 >
                                             </div>
                                             <div class="mb-3">
@@ -155,9 +173,33 @@
                                         </div>
                                     </div>   
                                     <div class="po-grid-row-2">
-                                        <div class="mb-3">
-                                            <label class="form-label fs-7" for="form-file-multi">Attachments</label>
-                                            <input class="form-control fs-7" type="file" id="po-files" name="po_files" multiple="">
+                                        <div class="po-attach-row">
+                                            <div class="mb-3">
+                                                <label class="form-label fs-7" for="po-attachment-select">Attachments</label>
+                                                <input class="form-control fs-7" type="file" id="po-attachment-select" name="po_attachment_select" multiple="">
+                                            </div>
+                                            <div class="mb-3">
+                                                <ul class="list-group fs-7" id="po-attachment-list" aria-label="Purchase order attachments" style="max-height: 8rem; overflow-y: auto; overflow-x: hidden;">
+                                                    {% for attachment in attachments %}
+                                                    <li class="list-group-item d-flex justify-content-between align-items-center py-1" data-attachment-id="{{ attachment.id }}">
+                                                        <a class="text-break"
+                                                           href="{{ url_for('purchase_order_form.download_purchase_order_attachment', purchase_order_id=purchase_order.id, attachment_id=attachment.id) }}"
+                                                           download="{{ attachment.file_name }}">
+                                                            {{ attachment.file_name }}
+                                                        </a>
+                                                        <button type="button"
+                                                                class="btn btn-sm btn-outline-danger ms-2"
+                                                                data-attachment-delete
+                                                                data-delete-url="{{ url_for('purchase_order_form.delete_purchase_order_attachment', purchase_order_id=purchase_order.id, attachment_id=attachment.id) }}"
+                                                                {% if purchase_order.status|trim|lower == 'canceled' %}disabled{% endif %}
+                                                                aria-label="Delete {{ attachment.file_name }}"
+                                                                title="Delete attachment">
+                                                            <i class="bi bi-x" aria-hidden="true"></i>
+                                                        </button>
+                                                    </li>
+                                                    {% endfor %}
+                                                </ul>
+                                            </div>
                                         </div>
                                         <div class="mb-3">
                                             <label for="new-garment-job-description" class="form-label fs-7">
@@ -166,7 +208,7 @@
                                             <textarea class="form-control fs-7"
                                                     id="new-garment-job-description"
                                                     name="description"
-                                                    style="height: 1rem"
+                                                    style="height: 8.45rem"
                                             >{{ purchase_order.notes if purchase_order.notes else '' }}</textarea>
                                         </div>
                                     </div>
@@ -178,8 +220,8 @@
                                     <table id="po-line-items" name="po_line_items">
                                         <thead>
                                                 <tr>
-                                                    <th scope="col">Code</th>
                                                     <th scope="col">Garment Type</th>
+                                                    <th scope="col">Item Code</th>
                                                     <th scope="col">Style Name</th>
                                                     <th scope="col">Size</th>
                                                     <th scope="col">Color</th>
@@ -189,36 +231,41 @@
                                                 </tr>
                                             </thead>
                                         <tbody id="po-line-items-body">
-                                            <tr data-row-saved="false" data-row-number="1">
-                                                <td style="width: 200px;">
-                                                    <input type="text" class="form-control fs-7" id="code" name="code" readonly disabled></td>
+                                            {% set items_for_table = purchase_order_items if purchase_order_items else [none] %}
+                                            {% for item in items_for_table %}
+                                            <tr data-row-saved="{{ 'true' if item else 'false' }}">
                                                 <td style="width: 300px">
-                                                    <select class="form-select fs-7" id="garment-type-id" name="garment_type_id" disabled>
-                                                        <option value="">-- No garment type selected --</option>
+                                                    <select class="form-select fs-7" id="{% if loop.first %}garment-type-id{% else %}garment-type-id-{{ loop.index }}{% endif %}" name="garment_type_id" disabled>
+                                                        <option value="" {% if not item %}selected{% endif %}>-- No garment type selected --</option>
                                                         {# Show active garment types: code - name #}
                                                         {% for garment_type in garment_types %}
                                                             <option value="{{ garment_type.id }}"
                                                                 data-garment-type-code="{{ garment_type.code }}"
+                                                                {% if item and item.garment_type_id == garment_type.id %}selected{% endif %}
                                                             >
                                                                 {{ garment_type.code }} — {{ garment_type.name }}
                                                             </option>
                                                         {% endfor %}
                                                     </select>
                                                 </td>
+                                                <td style="width: 200px;">
+                                                    <input type="hidden" name="purchase_order_item_id" value="{{ item.id if item else '' }}">
+                                                    <input type="text" class="form-control fs-7" id="{% if loop.first %}code{% else %}code-{{ loop.index }}{% endif %}" name="code" maxlength="50" value="{{ item.code if item else '' }}" required disabled>
+                                                </td>
                                                 <td style="width: 300px">
-                                                    <input type="text" class="form-control fs-7" id="style-name" name="style_name" disabled>
+                                                    <input type="text" class="form-control fs-7" id="{% if loop.first %}style-name{% else %}style-name-{{ loop.index }}{% endif %}" name="style_name" value="{{ item.style_name if item else '' }}" disabled>
                                                 </td>
                                                 <td style="width: 100px;">
-                                                    <input type="text" class="form-control fs-7" id="size" name="size" disabled>
+                                                    <input type="text" class="form-control fs-7" id="{% if loop.first %}size{% else %}size-{{ loop.index }}{% endif %}" name="size" value="{{ item.size if item else '' }}" oninput="this.value = this.value.toUpperCase()" disabled>
                                                 </td>
                                                 <td style="width: 150px;">
-                                                    <input type="text" class="form-control fs-7" id="color" name="color" disabled>
+                                                    <input type="text" class="form-control fs-7" id="{% if loop.first %}color{% else %}color-{{ loop.index }}{% endif %}" name="color" value="{{ item.color if item else '' }}" disabled>
                                                 </td>
                                                 <td style="width: 100px;">
-                                                    <input type="number" class="form-control fs-7" id="quantity" name="quantity" min="0" step="1" disabled>
+                                                    <input type="number" class="form-control fs-7" id="{% if loop.first %}quantity{% else %}quantity-{{ loop.index }}{% endif %}" name="quantity" min="0" step="1" value="{{ item.quantity if item else '' }}" disabled>
                                                 </td>
                                                 <td style="width: 100px;">
-                                                    <input type="number" class="form-control fs-7" id="unir-price" name="unit-price" value="0.00" min="0" step="0.01" disabled>
+                                                    <input type="number" class="form-control fs-7" id="{% if loop.first %}unit-price{% else %}unit-price-{{ loop.index }}{% endif %}" name="unit-price" value="{{ item.unit_price if item and item.unit_price is not none else '' }}" min="0" step="0.01" disabled>
                                                 </td>
                                                 <td class="text-end">
                                                     <div style="display: inline-flex; align-items: center; gap: 0.1rem; flex-wrap: nowrap;">
@@ -226,6 +273,7 @@
                                                             class="btn btn-sm btn-outline-success" 
                                                             title="Save" 
                                                             data-row-save
+                                                            data-update-url="{{ url_for('purchase_order_form.update_purchase_order_item', purchase_order_id=purchase_order.id, item_id=item.id) if item else '' }}"
                                                             disabled
                                                         >
                                                         <i class="bi bi-check"></i></button>
@@ -233,19 +281,22 @@
                                                             class="btn btn-sm btn-outline-danger" 
                                                             title="Remove" 
                                                             data-row-remove
+                                                            data-delete-url="{{ url_for('purchase_order_form.delete_purchase_order_item', purchase_order_id=purchase_order.id, item_id=item.id) if item else '' }}"
+                                                            {% if purchase_order.status|trim|lower == 'canceled' %}disabled{% endif %}
                                                             disabled
                                                         >
                                                         <i class="bi bi-x"></i></button>
                                                     </div>
                                                 </td>
                                             </tr>
+                                            {% endfor %}
                                         </tbody>
                                     </table>
                                 </div>
                                 <div class="form-footer">
                                     <div>
                                         <span class="fs-7">
-                                            Created By: {{ created_by_worker_name if created_by_worker_name else current_user.username }}
+                                            Created By: {{ created_display_name if created_display_name else '' }}
                                         </span><br>
                                         <span class="fs-7">
                                             Created At: {{ purchase_order.created_at.strftime("%Y-%m-%d %I:%M %p") }}
@@ -258,8 +309,9 @@
                                             title="Cancel purchase order"
                                             data-bs-toggle="modal"
                                             data-bs-target="#modal-cancel-po"
-                                        >Cancel</button>
-                                        <button type="submit" class="btn btn-primary" title="Save purchase order">Save</button>
+                                            {% if purchase_order.status|trim|lower in ('canceled','completed') %}disabled{% endif %}
+                                        >Cancel PO</button>
+                                        <button type="submit" class="btn btn-primary" title="Save purchase order" {% if purchase_order.status|trim|lower == 'canceled' %}disabled{% endif %}>Save</button>
                                     </div>
                                 </div>
 
@@ -282,8 +334,8 @@
                 >
                     <div class="modal-dialog">
                         <div class="modal-content">
-                            <form id="modal-cancel-po"
-                                action="#"
+                            <form id="cancel-purchase-order-form"
+                                action="{{ url_for('purchase_order_form.cancel_purchase_order', purchase_order_id=purchase_order.id) }}"
                                 method="post">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <div class="modal-header">
@@ -298,7 +350,7 @@
                                 </div>
                                 <div class="modal-body fs-7">
                                     <span id="modal-po-message">
-                                        This will delete delete the purchase order.
+                                        The status will be marked as <b class="badge red">Canceled</b> and cannot be reopened or saved again.
                                         <br><br>
                                         Click <b>Confirm</b> to proceed.
                                     </span>
@@ -336,7 +388,7 @@
 {% include 'script.html' %}
 <!--end::Script-->
 
-<script src="{{ url_for('static', filename='js/page-purchase-order-create.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/page-purchase-order-form.js') }}" defer></script>
 
 </body>
 <!--end::Body-->

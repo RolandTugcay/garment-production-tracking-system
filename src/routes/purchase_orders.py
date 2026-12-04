@@ -72,6 +72,9 @@ def list_purchase_orders():
             models.Worker,
             models.User.worker_id == models.Worker.id,
         )
+        .order_by(
+            models.PurchaseOrder.id.desc()
+        )
     )
 
     # Apply a search across all fields or one selected field.
@@ -122,7 +125,7 @@ def list_purchase_orders():
         if sort_direction == "asc"
         else sort_column.desc().nulls_last()
     )
-    statement = statement.order_by(order_by, models.PurchaseOrder.id.asc())
+    statement = statement.order_by(order_by, models.PurchaseOrder.id.desc())
 
     # Retrieve a paginated purchase order result set.
     pagination = db.paginate(
@@ -224,12 +227,12 @@ def read_purchase_order_form(purchase_order_id):
     except ValueError:
         return None, "Enter a valid due date."
 
-    # Include the customer code and draft ID in the final unique PO number.
+    # Include the customer code and draft ID in the final unique purchase order number.
     po_number_value = f"{customer.code}-{po_number_suffix}-{purchase_order_id}"
     if len(po_number_value) > 50:
         return None, "The generated purchase order number exceeds 50 characters."
 
-    # The global unique constraint applies to the generated number, excluding this PO.
+    # Keep the route-level validation aligned with the global database unique constraint.
     duplicate_id = db.session.execute(
         db.select(models.PurchaseOrder.id).where(
             models.PurchaseOrder.po_number == po_number_value,
@@ -246,51 +249,6 @@ def read_purchase_order_form(purchase_order_id):
         "customer_id": customer_id,
         "notes": notes,
     }, None
-
-
-#=========================== PURCHASE ORDER DRAFT FORM ===========================
-@purchase_orders_bp.get("/purchase_orders/<int:purchase_order_id>/form")
-@login_required
-def purchase_order_create_form(purchase_order_id):
-    # Load the draft selected by the New PO flow.
-    purchase_order = db.session.get(models.PurchaseOrder, purchase_order_id)
-    if purchase_order is None:
-        abort(404)
-
-    # Supply customers for the form and their codes for front-end PO number generation.
-    customers = db.session.execute(
-        db.select(models.Customer).where(models.Customer.status=="Active").order_by(models.Customer.name.asc())
-    ).scalars().all()
-
-    # Supply garment types for the form.
-    garment_types = db.session.execute(
-        db.select(models.GarmentType).where(models.GarmentType.status=="Active").order_by(models.GarmentType.name.asc())
-    ).scalars().all()
-
-    # Load the worker linked to the user who created this purchase order.
-    created_by_worker = db.session.execute(
-        db.select(models.Worker)
-        .join(
-            models.User,
-            models.User.worker_id == models.Worker.id,
-        )
-        .where(models.User.id == purchase_order.created_by_user_id)
-    ).scalar_one_or_none()
-
-    created_by_worker_name = (
-        f"{created_by_worker.first_name} {created_by_worker.last_name}"
-        if created_by_worker
-        else None
-    )
-
-    return render_template(
-        "purchase-order-form.html",
-        purchase_order=purchase_order,
-        customers=customers,
-        garment_types=garment_types,
-        created_by_worker_name=created_by_worker_name,
-    )
-
 
 #=========================== PURCHASE ORDER DRAFT CREATE ===========================
 @purchase_orders_bp.post("/purchase_orders")
@@ -327,7 +285,7 @@ def create_purchase_order():
         flash("Draft purchase order created. Complete its details.", "success")
         return redirect(
             url_for(
-                "purchase_orders.purchase_order_create_form",
+                "purchase_order_form.initialize_form",
                 purchase_order_id=purchase_order.id,
             )
         )
@@ -336,10 +294,10 @@ def create_purchase_order():
         db.session.rollback()
         if wants_json:
             return jsonify(
-                error="Could not save the purchase order. Check that the purchase number is unique."
+                error="Could not create the purchase order draft."
             ), 409
         flash(
-            "Could not save the purchase order. Check that the purchase number is unique.",
+            "Could not create the purchase order draft.",
             "danger",
         )
 
@@ -360,7 +318,7 @@ def edit_purchase_order(purchase_order_id):
 
     if error:
         flash(error, "danger")
-        return redirect(url_for("purchase_orders.purchase_order_create_form", purchase_order_id=purchase_order_id))
+        return redirect(url_for("purchase_order_form.initialize_form", purchase_order_id=purchase_order_id))
 
     # Compare editable fields before touching updated_at or writing an audit row.
     changed_values = {
@@ -372,7 +330,7 @@ def edit_purchase_order(purchase_order_id):
     # Stop without changing anything when no editable field is different.
     if not changed_values:
         flash("No changes were made.", "info")
-        return redirect(url_for("purchase_orders.purchase_order_create_form", purchase_order_id=purchase_order_id))
+        return redirect(url_for("purchase_order_form.initialize_form", purchase_order_id=purchase_order_id))
 
     # Capture the original values for the audit log.
     old_values = snapshot_record(purchase_order)
@@ -406,11 +364,11 @@ def edit_purchase_order(purchase_order_id):
         # Roll back all changes when database constraints fail.
         db.session.rollback()
         flash(
-            "Could not update the purchase order. Check that the purchase order name is unique.",
+            "Could not update the purchase order. Check that the purchase order number is unique.",
             "danger",
         )
 
-    return redirect(url_for("purchase_orders.purchase_order_create_form", purchase_order_id=purchase_order_id))
+    return redirect(url_for("purchase_order_form.initialize_form", purchase_order_id=purchase_order_id))
 
 
 #=========================== PURCHASE ORDER DELETE ===========================

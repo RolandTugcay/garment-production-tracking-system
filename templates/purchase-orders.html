@@ -157,59 +157,53 @@
                                         <tbody>
                                             {% for purchase_order in purchase_orders %}
                                             <tr>
-                                                <td class="text-primary" style="font-weight:500;">{{ purchase_order.po_number }}</td>
+                                                <td class="text-primary" style="font-weight:500;">
+                                                    <a href="{{ url_for('purchase_order_form.initialize_form', purchase_order_id=purchase_order.id) }}"
+                                                        aria-label="Edit details for {{ purchase_order.po_number or purchase_order.id }}"
+                                                        title="Edit details for {{ purchase_order.po_number or purchase_order.id }}"
+                                                    >{{ purchase_order.po_number }}</a>
+                                                </td>
                                                 <td>{{ customer_name_by_po_id.get(purchase_order.id, "") }}</td>
                                                 <td>{{ purchase_order.order_date or "" }}</td>
                                                 <td>{{ purchase_order.due_date or "" }}</td>
                                                 <td>
                                                     {% if purchase_order.status == 'Drafted' %}
-                                                        <span class="badge gray">Drafted</span>
+                                                        <span class="badge gray">{{ purchase_order.status }}</span>
                                                     {% elif purchase_order.status == 'Received'%}
-                                                        <span class="badge yellow">Received</span>
+                                                        <span class="badge yellow">{{ purchase_order.status }}</span>
                                                     {% elif purchase_order.status == 'In-production' %}
-                                                        <span class="badge green">In-production</span>
+                                                        <span class="badge green">{{ purchase_order.status }}</span>
                                                     {% elif purchase_order.status == 'Partially Completed' %}
-                                                        <span class="badge blue">Partially Completed</span>
+                                                        <span class="badge blue">{{ purchase_order.status }}</span>
                                                     {% elif purchase_order.status == 'Completed' %}
-                                                        <span class="badge blue">Completed</span>
-                                                    {% elif purchase_order.status == 'Cancelled'%}
-                                                        <span class="badge red">Cancelled</span>
+                                                        <span class="badge blue">{{ purchase_order.status }}</span>
+                                                    {% elif purchase_order.status == 'Canceled'%}
+                                                        <span class="badge red">{{ purchase_order.status }}</span>
                                                     {% endif %}
                                                 </td>
                                                 <td>{{ purchase_order.notes or "" }}</td>
                                                 <td>{{ creator_name_by_po_id.get(purchase_order.id, "") }}</td>
                                                 <td>{{ purchase_order.created_at.strftime("%Y-%m-%d %I:%M %p") }}</td>
                                                 <td>{{ purchase_order.updated_at.strftime("%Y-%m-%d %I:%M %p") }}</td>
-                                                {% set can_manage_po = (
-                                                    purchase_order.status not in ('Drafted', 'Received')
-                                                    or current_user.id == purchase_order.created_by_user_id
-                                                ) %}
                                                 <td class="text-end">
-                                                    {% if can_manage_po %}
-                                                    <a href="{{ url_for('purchase_orders.purchase_order_create_form', purchase_order_id=purchase_order.id) }}"
+                                                    <button type="button"
                                                         class="btn btn-sm btn-outline-secondary"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#modal-edit-purchase-order"
                                                         aria-label="Edit {{ purchase_order.po_number or purchase_order.id }}"
                                                         title="Edit {{ purchase_order.po_number or purchase_order.id }}"
-                                                    ><i class="bi bi-pencil" aria-hidden="true"></i></a>
-                                                    {% else %}
-                                                    <button type="button"
-                                                            class="btn btn-sm btn-outline-secondary"
-                                                            aria-label="Edit {{ purchase_order.po_number or purchase_order.id }}"
-                                                            title="Edit {{ purchase_order.po_number or purchase_order.id }}"
-                                                            disabled
-                                                    ><i class="bi bi-pencil" aria-hidden="true"></i></button>
-                                                    {% endif %}
+                                                    ><i class="bi bi-pencil" aria-hidden="true"></i>
+                                                    </button>
 
                                                     {% set can_delete_po = (
-                                                        purchase_order.status in ('Drafted', 'Received')
-                                                        and current_user.id == purchase_order.created_by_user_id
+                                                        purchase_order.status not in ('In-production','Partially Completed','Canceled','Completed')
                                                     ) %}
 
                                                     <button type="button"
                                                             class="btn btn-sm btn-outline-danger"
                                                             aria-label="Delete purchase order {{ purchase_order.po_number or purchase_order.id }}"
-                                                            title="Delete purchase order"
-
+                                                            title="Delete purchase order {{ purchase_order.po_number if purchase_order.po_number else '' }}"
+                                                            
                                                             {% if can_delete_po %}
                                                                 data-bs-toggle="modal"
                                                                 data-bs-target="#modal-delete-purchase-order"

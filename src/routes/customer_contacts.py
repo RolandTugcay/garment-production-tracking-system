@@ -44,7 +44,6 @@ def mutation_success(message, *, contact=None, status_code=200, customer_id=None
 
     return jsonify(response), status_code
 
-
 # Convert a contact payload into validated model field values.
 def read_contact_data(payload, *, existing=None, partial=False):
     values = {}
@@ -138,8 +137,7 @@ def serialize_customer_contact(contact):
         "updated_at": contact.updated_at.isoformat() if contact.updated_at else None,
     }
 
-
-# Clear any other primary contact for this customer and audit those updates.
+#Clear any other primary contact for this customer and audit those updates.
 def clear_other_primary_contacts(customer_id, *, exclude_contact_id=None):
     statement = db.select(models.CustomerContact).where(
         models.CustomerContact.customer_id == customer_id,
@@ -176,6 +174,8 @@ def lock_customer_for_primary_contact(customer_id):
         .where(models.Customer.id == customer_id)
         .with_for_update()
     ).scalar_one_or_none()
+
+
 
 #==================== CUSTOMER CONTACT: CREATE ====================
 # Create a contact and its audit row in the same transaction.
