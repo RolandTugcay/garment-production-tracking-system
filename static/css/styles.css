@@ -379,3 +379,158 @@ th.sort-desc .bi-chevron-down {
     unicode-bidi: isolate;
     border-color: inherit;
 }
+
+
+/* Production batch */
+.batch-body{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+}
+
+.batch-image{
+    padding-top: 0.5rem;
+    padding-right: 0.5rem;
+    padding-left: 0.5rem;
+    max-width: 100%;
+}
+
+.batch-image-frame {
+    position: relative;
+    display: inline-block;
+    max-width: 250px;
+    max-height: 250px;
+    border: 1px solid var(--border);
+}
+
+.batch-image-frame img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
+.batch-image-select {
+    position: absolute;
+    right: 0.5rem;
+    bottom: 0.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid var(--surface);
+    border-radius: 50%;
+    color: var(--surface);
+    background: var(--muted);
+    cursor: pointer;
+    z-index: 1;
+}
+
+.batch-image-select:hover {
+    background: var(--muted-alt);
+}
+
+.batch-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+    padding-right: 0.5rem;
+    padding-left: 0.5rem;
+}
+
+.batch-card-top-cell{
+    display: flex;
+    flex-direction: column;
+
+}
+
+.batch-card-top-cell span{
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.batch-card-top-cell small{
+    font-size: 14px;
+    color: var(--muted-alt);
+}
+
+.batch-meta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+    padding-top: 0.1rem;
+    padding-right: 0.5rem;
+    padding-left: 0.5rem;
+    border-top: 1px solid var(--border);
+    font-size: 14px;
+}
+
+.batch-meta-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding-top: 0.5rem;
+}
+
+.batch-meta-cell small {
+    color: var(--muted-alt);
+}
+
+.batch-style-name{
+    display: flex;
+    flex-direction: column;
+    padding-top: 0.5rem;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+    font-size: 14px;
+}
+
+.batch-style-name small {
+    color: var(--muted-alt);
+}
+
+.batch-progress {
+    margin: 12px 0;
+    padding-top: 0.5rem;
+    padding-right: 0.5rem;
+    padding-left: 0.5rem;
+    border-top: 1px solid var(--border);
+}
+
+.batch-progress .progress {
+    position: relative;
+}
+
+.batch-progress .progress-bar {
+    position: relative;
+    z-index: 1;
+}
+
+.progress-bar-text {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    color: var(--un-muted);
+}
+
+.progress-bar-text span {
+    font-size: 12px;
+}
+
+.batch-actions {
+    display: flex;
+    gap: 7px;
+    padding-right: 0.5rem;
+    padding-left: 0.5rem;
+}
+
+.batch-actions button {
+    flex: 1;
+    font-size: 14px;
+}

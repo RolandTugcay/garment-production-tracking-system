@@ -42,11 +42,20 @@
 
 {% set purchase_orders_endpoints = [
     'purchase_orders.list_purchase_orders',
-    'purchase_orders.purchase_order_create_form',
     'purchase_orders.create_purchase_order',
     'purchase_orders.edit_purchase_order',
     'purchase_orders.delete_purchase_order',
-    'purchase-order-form.initialize_form'
+    'purchase_order_form.initialize_form',
+    'purchase_order_form.save_purchase_order_form',
+    'purchase_order_form.cancel_purchase_order',
+    'purchase_order_form.update_purchase_order_item',
+    'purchase_order_form.delete_purchase_order_item',
+    'purchase_order_form.download_purchase_order_attachment',
+    'purchase_order_form.delete_purchase_order_attachment'
+] %}
+
+{% set production_batch_endpoints = [
+    'production_batch.list_production_batch'
 ] %}
 
 {% set system_setup_endpoints = 
@@ -54,7 +63,9 @@
     workers_endpoints + 
     users_endpoints + 
     customers_endpoints +
-    garment_types_endpoints
+    garment_types_endpoints +
+    purchase_orders_endpoints +
+    production_batch_endpoints
 %}
 
 <!--begin::Sidebar-->
@@ -155,39 +166,11 @@
                 </li>
                 <!-- Production -->
                 <li class="nav-item">
-                    <a href="#"
-                       class="nav-link">
+                    <a href="{{ url_for('production_batch.list_production_batch') }}"
+                        class="nav-link {{ active_class(production_batch_endpoints, current_endpoint) }}"
+                        {% if current_endpoint in production_batch_endpoints %}aria-current="page"{% endif %}>
                         <i class="nav-icon bi bi-house-gear-fill"></i>
-                        <p>Production<i class="nav-arrow bi bi-chevron-right"></i></p>
-                    </a>
-
-                    <ul class="nav nav-treeview">
-                        <li class="nav-item item">
-                            <a href="#" class="nav-link">
-                                <i class="nav-icon bi bi-layers"></i>
-                                <p>Batches</p>
-                            </a>
-                        </li>
-                        <li class="nav-item item">
-                            <a href="#" class="nav-link">
-                                <i class="nav-icon bi bi-search"></i>
-                                <p>Inspections</p>
-                            </a>
-                        </li>
-                        <li class="nav-item item">
-                            <a href="#" class="nav-link">
-                                <i class="nav-icon bi bi-x-circle"></i>
-                                <p>Rejections</p>
-                            </a>
-                        </li>
-                    </ul>
-                </li>
-
-                <!-- Deliveries -->
-                <li class="nav-item">
-                    <a href="#" class="nav-link">
-                        <i class="nav-icon bi bi-truck-front-fill"></i>
-                        <p>Deliveries</p>
+                        <p>Production</p>
                     </a>
                 </li>
             </ul>

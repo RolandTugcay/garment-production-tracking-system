@@ -130,6 +130,8 @@ document.addEventListener("DOMContentLoaded", () => {
             const codeInput = getRowField(row, "code");
             const garmentTypeSelect = getRowField(row, "garment_type_id");
             const styleNameInput = getRowField(row, "style_name");
+            const sizeInput = getRowField(row, "size");
+            const colorInput = getRowField(row, "color");
             const quantityInput = getRowField(row, "quantity");
             const saveButton = row.querySelector("[data-row-save]");
             const removeButton = row.querySelector("[data-row-remove]");
@@ -148,6 +150,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 rowHeaderReady &&
                     codeInput?.value.trim() &&
                     styleNameInput?.value.trim() &&
+                    sizeInput?.value.trim() &&
+                    colorInput?.value.trim() &&
                     quantityInput?.value.trim(),
             );
             if (saveButton) {

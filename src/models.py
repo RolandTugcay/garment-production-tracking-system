@@ -476,8 +476,8 @@ class PurchaseOrderItem(db.Model):
 
     code = db.Column(db.String(50), nullable=False)
     style_name = db.Column(db.String(100), nullable=False)
-    color = db.Column(db.String(50))
-    size = db.Column(db.String(20))
+    color = db.Column(db.String(50), nullable=False)
+    size = db.Column(db.String(20), nullable=False)
     quantity = db.Column(db.Integer, nullable=False)
     unit_price = db.Column(Numeric(10, 2))
 
@@ -496,3 +496,190 @@ class PurchaseOrderItem(db.Model):
         return f"<PurchaseOrderItem {self.code}: {self.style_name}>"
 
 
+#===================== PRODUCTION BATCHES =====================
+class ProductionBatch(db.Model):
+    __tablename__ = "production_batch"
+    __table_args__ = (
+        UniqueConstraint("code", name="production_batch_code_key"),
+        {"schema": "public"},
+    )
+
+    id = db.Column(
+        db.Integer,
+        Identity(always=False),
+        primary_key=True,
+    )
+
+    purchase_order_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.purchase_order.id",
+            name="fk_production_batch_purchase_order",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    garment_type_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.garment_types.id",
+            name="fk_production_batch_garment_type",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    created_by_user_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.users.id",
+            name="fk_production_batch_created_by",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    code = db.Column(db.String(50), nullable=False)
+    item_code = db.Column(db.String(50), nullable=False)
+    style_name = db.Column(db.String(100), nullable=False)
+    quantity = db.Column(db.Integer, nullable=False)
+
+    status = db.Column(
+        db.String(20),
+        nullable=False,
+        server_default="Planned",
+    )
+
+    created_at = db.Column(
+        db.DateTime(timezone=False),
+        nullable=False,
+        server_default=db.func.current_timestamp(),
+    )
+
+    updated_at = db.Column(
+        db.DateTime(timezone=False),
+        nullable=False,
+        server_default=db.func.current_timestamp(),
+    )
+
+    def __repr__(self):
+        return f"<ProductionBatch {self.code}>"
+
+
+#===================== PRODUCTION BATCH QC =====================
+class ProductionBatchQC(db.Model):
+    __tablename__ = "production_batch_qc"
+    __table_args__ = (
+        UniqueConstraint("code", name="production_batch_qc_code_key"),
+        {"schema": "public"},
+    )
+
+    id = db.Column(
+        db.Integer,
+        Identity(always=False),
+        primary_key=True,
+    )
+
+    production_batch_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.production_batch.id",
+            name="fk_production_batch_purchase_order",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    created_by_user_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.users.id",
+            name="fk_production_batch_created_by",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    voided_by_user_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.users.id",
+            name="fk_production_batch_voided_by",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    worker_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.workers.id",
+            name="fk_production_batch_qc_worker",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    purchase_order_item_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.purchase_order_items.id",
+            name="fk_production_batch_item_id",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    reinspection_qc_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.production_batch_qc.id",
+            name="fk_production_batch_reinspection_qc_id",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    code = db.Column(db.String(50), nullable=False)
+
+    location = db.Column(
+        db.String(20),
+        nullable=False,
+        server_default="Internal",
+    )
+
+    stage = db.Column(
+        db.String(20),
+        nullable=False,
+        server_default="Initial",
+    )
+
+    type = db.Column(db.String(20), nullable=False)
+    color = db.Column(db.String(50), nullable=False)
+    size = db.Column(db.String(20), nullable=False)
+    qty = db.Column(db.Integer, nullable=False)
+
+    created_at = db.Column(
+        db.DateTime(timezone=False),
+        nullable=False,
+        server_default=db.func.current_timestamp(),
+    )
+
+    voided_at = db.Column(
+        db.DateTime(timezone=False),
+        nullable=False,
+        server_default=db.func.current_timestamp(),
+    )
+
+    def __repr__(self):
+        return f"<ProductionBatchQC {self.code}>"

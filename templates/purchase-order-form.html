@@ -256,10 +256,10 @@
                                                     <input type="text" class="form-control fs-7" id="{% if loop.first %}style-name{% else %}style-name-{{ loop.index }}{% endif %}" name="style_name" value="{{ item.style_name if item else '' }}" disabled>
                                                 </td>
                                                 <td style="width: 100px;">
-                                                    <input type="text" class="form-control fs-7" id="{% if loop.first %}size{% else %}size-{{ loop.index }}{% endif %}" name="size" value="{{ item.size if item else '' }}" oninput="this.value = this.value.toUpperCase()" disabled>
+                                                    <input type="text" class="form-control fs-7" id="{% if loop.first %}size{% else %}size-{{ loop.index }}{% endif %}" name="size" value="{{ item.size if item else '' }}" oninput="this.value = this.value.toUpperCase()" required disabled>
                                                 </td>
                                                 <td style="width: 150px;">
-                                                    <input type="text" class="form-control fs-7" id="{% if loop.first %}color{% else %}color-{{ loop.index }}{% endif %}" name="color" value="{{ item.color if item else '' }}" disabled>
+                                                    <input type="text" class="form-control fs-7" id="{% if loop.first %}color{% else %}color-{{ loop.index }}{% endif %}" name="color" value="{{ item.color if item else '' }}" required disabled>
                                                 </td>
                                                 <td style="width: 100px;">
                                                     <input type="number" class="form-control fs-7" id="{% if loop.first %}quantity{% else %}quantity-{{ loop.index }}{% endif %}" name="quantity" min="0" step="1" value="{{ item.quantity if item else '' }}" disabled>

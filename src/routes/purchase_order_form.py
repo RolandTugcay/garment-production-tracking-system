@@ -165,14 +165,14 @@ def save_purchase_order_form(purchase_order_id):
         style_name = str(item_data.get("style_name") or "").strip()
         raw_type_id = str(item_data.get("garment_type_id") or "").strip()
         raw_quantity = str(item_data.get("quantity") or "").strip()
-        size = str(item_data.get("size") or "").strip() or None
-        color = str(item_data.get("color") or "").strip() or None
+        size = str(item_data.get("size") or "").strip()
+        color = str(item_data.get("color") or "").strip()
         raw_unit_price = str(item_data.get("unit_price") or "").strip()
 
-        if not code or not style_name or not raw_type_id or not raw_quantity:
-            flash(f"Line item {index} needs a code, garment type, style name, and quantity.", "danger")
+        if not code or not style_name or not raw_type_id or not raw_quantity or not size or not color:
+            flash(f"Line item {index} needs a code, garment type, style name, size, color, and quantity.", "danger")
             return redirect(url_for("purchase_order_form.initialize_form", purchase_order_id=purchase_order_id))
-        if len(code) > 50 or len(style_name) > 100 or (size and len(size) > 20) or (color and len(color) > 50):
+        if len(code) > 50 or len(style_name) > 100 or len(size) > 20 or len(color) > 50:
             flash(f"Line item {index} contains a value that is too long.", "danger")
             return redirect(url_for("purchase_order_form.initialize_form", purchase_order_id=purchase_order_id))
 
@@ -243,6 +243,10 @@ def save_purchase_order_form(purchase_order_id):
         current_app.logger.exception("Failed to store purchase order attachment")
         flash("Could not store the selected attachment.", "danger")
         return redirect(url_for("purchase_order_form.initialize_form", purchase_order_id=purchase_order_id))
+
+    # Move a draft PO to Received when this save creates its first line items.
+    if new_items and (purchase_order.status or "").strip().casefold() == "drafted":
+        values["status"] = "Received"
 
     # Apply header changes and add item/attachment records as a single database transaction.
     changed_values = {
@@ -374,13 +378,13 @@ def update_purchase_order_item(purchase_order_id, item_id):
     style_name = str(data.get("style_name") or "").strip()
     raw_type_id = str(data.get("garment_type_id") or "").strip()
     raw_quantity = str(data.get("quantity") or "").strip()
-    size = str(data.get("size") or "").strip() or None
-    color = str(data.get("color") or "").strip() or None
+    size = str(data.get("size") or "").strip()
+    color = str(data.get("color") or "").strip()
     raw_unit_price = str(data.get("unit_price") or "").strip()
 
-    if not code or not style_name or not raw_type_id or not raw_quantity:
-        return jsonify(error="Code, garment type, style name, and quantity are required."), 400
-    if len(code) > 50 or len(style_name) > 100 or (size and len(size) > 20) or (color and len(color) > 50):
+    if not code or not style_name or not raw_type_id or not raw_quantity or not size or not color:
+        return jsonify(error="Code, garment type, style name, size, color, and quantity are required."), 400
+    if len(code) > 50 or len(style_name) > 100 or len(size) > 20 or len(color) > 50:
         return jsonify(error="One or more purchase order item values are too long."), 400
 
     try:
