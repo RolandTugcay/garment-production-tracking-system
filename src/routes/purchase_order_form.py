@@ -30,6 +30,9 @@ from src.extensions import db
 #=========================== BLUEPRINT AND CONSTANTS ===========================
 purchase_order_form_bp = Blueprint("purchase_order_form", __name__)
 
+# File types accepted for purchase order attachments.
+PO_ATTACHMENT_ALLOWED_EXTENSIONS = {".pdf", ".doc", ".docx", ".png", ".jpg", ".jpeg"}
+
 #=========================== HELPER FUNCTIONS ===========================
 def parse_dashed_code(value: str | None, delimiter: str = "-") -> tuple[str, str]:
     """Return (before_first_delimiter, between_first_and_last_delimiter)."""
@@ -40,6 +43,26 @@ def parse_dashed_code(value: str | None, delimiter: str = "-") -> tuple[str, str
     before_first = parts[0]
     between_first_and_last = delimiter.join(parts[1:-1]) if len(parts) >= 3 else ""
     return before_first, between_first_and_last
+
+#=========================== STATUS PERMISSION HELPERS ===========================
+# Status groups controlling what may be changed on a purchase order:
+# - full edit (header, attachments, line items, cancel): Drafted, Received
+# - partial edit (attachments, notes, cancel only):      Planned, Sampling, In-production
+# - locked (read-only, no save or cancel):               Canceled, Partially Completed, Completed
+PO_FULL_EDIT_STATUSES = ("drafted", "received")
+PO_PARTIAL_EDIT_STATUSES = ("planned", "sampling", "in-production")
+PO_LOCKED_STATUSES = ("canceled", "partially completed", "completed")
+
+
+def get_purchase_order_status_group(purchase_order):
+    """Return 'full', 'partial', or 'locked' for the purchase order's status."""
+    status = (purchase_order.status or "").strip().casefold()
+    if status in PO_FULL_EDIT_STATUSES:
+        return "full"
+    if status in PO_PARTIAL_EDIT_STATUSES:
+        return "partial"
+    return "locked"
+
 
 #=========================== PURCHASE ORDER DRAFT FORM ===========================
 @purchase_order_form_bp.get("/purchase_orders/<int:purchase_order_id>/form")
@@ -131,18 +154,27 @@ def save_purchase_order_form(purchase_order_id):
     if purchase_order is None:
         abort(404)
 
-    # Do not allow edits or line-item changes after the PO has been canceled.
-    if (purchase_order.status or "").strip().casefold() in ('in-production','partially completed','canceled','completed'):
+    # Locked statuses cannot be edited at all; partial statuses may still save
+    # notes and attachments through this form.
+    status_group = get_purchase_order_status_group(purchase_order)
+    if status_group == "locked":
         flash("A purchase order cannot be edited with this status.", "danger")
         return redirect(url_for("purchase_order_form.initialize_form", purchase_order_id=purchase_order_id))
 
     # Reuse the header validation and generated PO number logic used by the PO list routes.
     from src.routes.purchase_orders import read_purchase_order_form
 
-    values, error = read_purchase_order_form(purchase_order_id)
-    if error:
-        flash(error, "danger")
-        return redirect(url_for("purchase_order_form.initialize_form", purchase_order_id=purchase_order_id))
+    if status_group == "partial":
+        # Header fields are disabled (and thus not submitted) for partial
+        # statuses; only the notes travel with this save.
+        values = {
+            "notes": (request.form.get("notes") or "").strip() or None
+        }
+    else:
+        values, error = read_purchase_order_form(purchase_order_id)
+        if error:
+            flash(error, "danger")
+            return redirect(url_for("purchase_order_form.initialize_form", purchase_order_id=purchase_order_id))
 
     # Read only rows the browser marked as saved locally and that do not have a database ID.
     try:
@@ -155,6 +187,11 @@ def save_purchase_order_form(purchase_order_id):
         flash("The purchase order items could not be read. Please try again.", "danger")
         return redirect(url_for("purchase_order_form.initialize_form", purchase_order_id=purchase_order_id))
 
+    # Line items cannot be added once the PO moves past full-edit statuses.
+    if submitted_items and status_group != "full":
+        flash("Purchase order items cannot be added with this status.", "danger")
+        return redirect(url_for("purchase_order_form.initialize_form", purchase_order_id=purchase_order_id))
+
     new_items = []
     for index, item_data in enumerate(submitted_items, start=1):
         if not isinstance(item_data, dict):
@@ -165,14 +202,15 @@ def save_purchase_order_form(purchase_order_id):
         style_name = str(item_data.get("style_name") or "").strip()
         raw_type_id = str(item_data.get("garment_type_id") or "").strip()
         raw_quantity = str(item_data.get("quantity") or "").strip()
+        brand = str(item_data.get("brand") or "").strip()
         size = str(item_data.get("size") or "").strip()
         color = str(item_data.get("color") or "").strip()
         raw_unit_price = str(item_data.get("unit_price") or "").strip()
 
-        if not code or not style_name or not raw_type_id or not raw_quantity or not size or not color:
-            flash(f"Line item {index} needs a code, garment type, style name, size, color, and quantity.", "danger")
+        if not code or not brand or not style_name or not raw_type_id or not raw_quantity or not size or not color:
+            flash(f"Line item {index} needs a code, brand, garment type, style name, size, color, and quantity.", "danger")
             return redirect(url_for("purchase_order_form.initialize_form", purchase_order_id=purchase_order_id))
-        if len(code) > 50 or len(style_name) > 100 or len(size) > 20 or len(color) > 50:
+        if len(code) > 50 or len(brand) > 50 or len(style_name) > 100 or len(size) > 20 or len(color) > 50:
             flash(f"Line item {index} contains a value that is too long.", "danger")
             return redirect(url_for("purchase_order_form.initialize_form", purchase_order_id=purchase_order_id))
 
@@ -200,6 +238,7 @@ def save_purchase_order_form(purchase_order_id):
             purchase_order_id=purchase_order.id,
             garment_type_id=garment_type_id,
             code=code,
+            brand=brand,
             style_name=style_name,
             size=size,
             color=color,
@@ -218,6 +257,14 @@ def save_purchase_order_form(purchase_order_id):
         clean_name = secure_filename(uploaded_file.filename)
         if not clean_name:
             flash("An attachment has an invalid filename.", "danger")
+            return redirect(url_for("purchase_order_form.initialize_form", purchase_order_id=purchase_order_id))
+        extension = Path(clean_name).suffix.lower()
+        if extension not in PO_ATTACHMENT_ALLOWED_EXTENSIONS:
+            flash(
+                f"Attachment {clean_name} is not an allowed file type. "
+                "Allowed types: PDF, DOC, DOCX, PNG, JPG, JPEG.",
+                "danger",
+            )
             return redirect(url_for("purchase_order_form.initialize_form", purchase_order_id=purchase_order_id))
         uploads.append((uploaded_file, clean_name))
 
@@ -319,8 +366,8 @@ def cancel_purchase_order(purchase_order_id):
     if status == "canceled":
         flash("This purchase order is already canceled.", "info")
         return redirect(url_for("purchase_order_form.initialize_form", purchase_order_id=purchase_order_id))
-    if status == "completed":
-        flash("This purchase order is already completed.", "info")
+    if get_purchase_order_status_group(purchase_order) == "locked":
+        flash("A purchase order with this status cannot be canceled.", "info")
         return redirect(url_for("purchase_order_form.initialize_form", purchase_order_id=purchase_order_id))
 
     old_values = snapshot_record(purchase_order)
@@ -358,8 +405,8 @@ def update_purchase_order_item(purchase_order_id, item_id):
     purchase_order = db.session.get(models.PurchaseOrder, purchase_order_id)
     if purchase_order is None:
         abort(404)
-    if (purchase_order.status or "").strip().casefold() == "canceled":
-        return jsonify(error="Items cannot be edited on a canceled purchase order."), 409
+    if get_purchase_order_status_group(purchase_order) != "full":
+        return jsonify(error="Items cannot be edited with this status."), 409
 
     item = db.session.execute(
         db.select(models.PurchaseOrderItem).where(
@@ -378,13 +425,14 @@ def update_purchase_order_item(purchase_order_id, item_id):
     style_name = str(data.get("style_name") or "").strip()
     raw_type_id = str(data.get("garment_type_id") or "").strip()
     raw_quantity = str(data.get("quantity") or "").strip()
+    brand = str(data.get("brand") or "").strip()
     size = str(data.get("size") or "").strip()
     color = str(data.get("color") or "").strip()
     raw_unit_price = str(data.get("unit_price") or "").strip()
 
-    if not code or not style_name or not raw_type_id or not raw_quantity or not size or not color:
-        return jsonify(error="Code, garment type, style name, size, color, and quantity are required."), 400
-    if len(code) > 50 or len(style_name) > 100 or len(size) > 20 or len(color) > 50:
+    if not code or not brand or not style_name or not raw_type_id or not raw_quantity or not size or not color:
+        return jsonify(error="Code, brand, garment type, style name, size, color, and quantity are required."), 400
+    if len(code) > 50 or len(brand) > 50 or len(style_name) > 100 or len(size) > 20 or len(color) > 50:
         return jsonify(error="One or more purchase order item values are too long."), 400
 
     try:
@@ -407,6 +455,7 @@ def update_purchase_order_item(purchase_order_id, item_id):
     values = {
         "code": code,
         "garment_type_id": garment_type_id,
+        "brand": brand,
         "style_name": style_name,
         "size": size,
         "color": color,
@@ -459,7 +508,7 @@ def delete_purchase_order_item(purchase_order_id, item_id):
     purchase_order = db.session.get(models.PurchaseOrder, purchase_order_id)
     if purchase_order is None:
         abort(404)
-    if (purchase_order.status or "").strip().casefold() in ('in-production','partially completed','canceled','completed'):
+    if get_purchase_order_status_group(purchase_order) != "full":
         return jsonify(error="Items cannot be deleted with this status."), 409
 
     item = db.session.execute(
@@ -538,7 +587,7 @@ def delete_purchase_order_attachment(purchase_order_id, attachment_id):
     purchase_order = db.session.get(models.PurchaseOrder, purchase_order_id)
     if purchase_order is None:
         abort(404)
-    if (purchase_order.status or "").strip().casefold() in ('in-production','partially completed','canceled','completed'):
+    if get_purchase_order_status_group(purchase_order) == "locked":
         return jsonify(error="Attachments cannot be deleted with this status."), 409
 
     attachment = db.session.execute(

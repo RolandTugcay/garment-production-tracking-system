@@ -171,12 +171,14 @@
                                                         <span class="badge gray">{{ purchase_order.status }}</span>
                                                     {% elif purchase_order.status == 'Received'%}
                                                         <span class="badge yellow">{{ purchase_order.status }}</span>
+                                                    {% elif purchase_order.status == 'Planned' %}
+                                                        <span class="badge info">{{ purchase_order.status }}</span>
                                                     {% elif purchase_order.status == 'In-production' %}
                                                         <span class="badge green">{{ purchase_order.status }}</span>
                                                     {% elif purchase_order.status == 'Partially Completed' %}
                                                         <span class="badge blue">{{ purchase_order.status }}</span>
                                                     {% elif purchase_order.status == 'Completed' %}
-                                                        <span class="badge blue">{{ purchase_order.status }}</span>
+                                                        <span class="badge green">{{ purchase_order.status }}</span>
                                                     {% elif purchase_order.status == 'Canceled'%}
                                                         <span class="badge red">{{ purchase_order.status }}</span>
                                                     {% endif %}
@@ -186,6 +188,7 @@
                                                 <td>{{ purchase_order.created_at.strftime("%Y-%m-%d %I:%M %p") }}</td>
                                                 <td>{{ purchase_order.updated_at.strftime("%Y-%m-%d %I:%M %p") }}</td>
                                                 <td class="text-end">
+
                                                     <button type="button"
                                                         class="btn btn-sm btn-outline-secondary"
                                                         data-bs-toggle="modal"
@@ -196,7 +199,7 @@
                                                     </button>
 
                                                     {% set can_delete_po = (
-                                                        purchase_order.status not in ('In-production','Partially Completed','Canceled','Completed')
+                                                        purchase_order.status == 'Drafted'
                                                     ) %}
 
                                                     <button type="button"

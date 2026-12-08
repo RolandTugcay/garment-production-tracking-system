@@ -302,6 +302,7 @@ class GarmentType(db.Model):
     code = db.Column(db.String(10),nullable=False,unique=True)
     status = db.Column(db.String(20), nullable=False,server_default="Active")
     description = db.Column(db.Text)
+    image = db.Column(db.String(255))
 
     created_at = db.Column(
         db.DateTime(timezone=False),
@@ -475,6 +476,7 @@ class PurchaseOrderItem(db.Model):
     )
 
     code = db.Column(db.String(50), nullable=False)
+    brand = db.Column(db.String(50), nullable=False)
     style_name = db.Column(db.String(100), nullable=False)
     color = db.Column(db.String(50), nullable=False)
     size = db.Column(db.String(20), nullable=False)
@@ -544,9 +546,11 @@ class ProductionBatch(db.Model):
     )
 
     code = db.Column(db.String(50), nullable=False)
+    brand = db.Column(db.String(50), nullable=False)
     item_code = db.Column(db.String(50), nullable=False)
     style_name = db.Column(db.String(100), nullable=False)
     quantity = db.Column(db.Integer, nullable=False)
+    image = db.Column(db.String(255))
 
     status = db.Column(
         db.String(20),

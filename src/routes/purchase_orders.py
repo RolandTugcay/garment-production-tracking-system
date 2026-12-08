@@ -74,7 +74,7 @@ def list_purchase_orders():
         )
         .order_by(
             models.PurchaseOrder.id.desc()
-        )
+        ).limit(50)
     )
 
     # Apply a search across all fields or one selected field.
@@ -191,7 +191,7 @@ def read_purchase_order_form(purchase_order_id):
     po_number_suffix = (request.form.get("po_number") or "").strip().upper()
     order_date_value = (request.form.get("order_date") or "").strip()
     due_date_value = (request.form.get("due_date") or "").strip()
-    notes = (request.form.get("notes") or request.form.get("description") or "").strip() or None
+    notes = (request.form.get("notes") or request.form.get("notes") or "").strip() or None
     raw_customer_id = (request.form.get("customer_id") or "").strip()
 
     # Validate the entered PO number component before composing its final unique value.
@@ -382,7 +382,7 @@ def delete_purchase_order(purchase_order_id):
 
     # Allow deletion only before the purchase order enters production.
     status = (purchase_order.status or "").strip().casefold()
-    if status not in {"drafted", "received"}:
+    if status not in {"drafted"}:
         flash(
             "This purchase order is already in production and cannot be deleted.",
             "danger",

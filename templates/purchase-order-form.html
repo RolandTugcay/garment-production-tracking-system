@@ -60,10 +60,19 @@
                             <form action="{{ url_for('purchase_order_form.save_purchase_order_form', purchase_order_id=purchase_order.id) }}"
                                method="POST"
                                enctype="multipart/form-data"
-                               data-po-canceled="{{ 'true' if purchase_order.status|trim|lower == 'canceled' else 'false' }}"
+                               data-po-status="{{ purchase_order.status|trim }}"
                             >
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input type="hidden" id="new-purchase-order-items" name="new_purchase_order_items" value="[]">
+                                {# Status-driven permissions:
+                                   full_edit: header, attachments, line items, cancel
+                                   partial:   attachments and cancel only; header and line items locked
+                                   locked:    everything read-only, save and cancel disabled #}
+                                {% set po_status_normalized = purchase_order.status|trim|lower %}
+                                {% set po_header_editable = po_status_normalized in ('drafted', 'received') %}
+                                {% set po_attachments_editable = po_status_normalized in ('drafted', 'received', 'planned', 'sampling', 'in-production') %}
+                                {% set po_items_editable = po_status_normalized in ('drafted', 'received') %}
+                                {% set po_locked = po_status_normalized in ('canceled', 'partially completed', 'completed') %}
                                 <!--begin::Card Header-->
                                 <div class="form-header">
                                     {% if purchase_order.po_number %}
@@ -77,6 +86,10 @@
                                             <span class="badge gray">{{ purchase_order.status }}</span>
                                         {% elif purchase_order.status == 'Received'%}
                                             <span class="badge yellow">{{ purchase_order.status }}</span>
+                                        {% elif purchase_order.status == 'Planned'%}
+                                            <span class="badge info">{{ purchase_order.status }}</span>
+                                        {% elif purchase_order.status == 'Sampling'%}
+                                            <span class="badge info">{{ purchase_order.status }}</span>
                                         {% elif purchase_order.status == 'In-production' %}
                                             <span class="badge green">{{ purchase_order.status }}</span>
                                         {% elif purchase_order.status == 'Partially Completed' %}
@@ -117,6 +130,7 @@
                                                     maxlength="20"
                                                     oninput="this.value = this.value.toUpperCase()"
                                                     required
+                                                    {% if not po_header_editable %}disabled{% endif %}
                                                     value="{{ po_number if po_number else '' }}"
                                                 >
                                             </div>
@@ -134,7 +148,7 @@
                                         </div>
                                         <div class="mb-3">
                                             <label for="customer" class="form-label fs-7">Customer</label>
-                                            <select class="form-select fs-7" id="customer-id" name="customer_id">
+                                            <select class="form-select fs-7" id="customer-id" name="customer_id" {% if not po_header_editable %}disabled{% endif %}>
                                                 <option value="">-- No customer selected --</option>
                                                 {# Show active customers: code - name #}
                                                 {% for customer in customers %}
@@ -150,24 +164,26 @@
                                         <div class="mb-3">
                                             <label for="order-date" class="form-label fs-7">Order Date</label>
                                             <input type="text" 
-                                                id="order-date" 
+                                                id="order-date"
                                                 name="order_date"
-                                                class="form-control fs-7" 
+                                                class="form-control fs-7"
                                                 placeholder="Select order date"
-                                                required 
+                                                required
                                                 readonly="readonly"
+                                                {% if not po_header_editable %}disabled{% endif %}
                                                 value="{{ purchase_order.order_date if purchase_order.order_date else '' }}"
                                             >
                                         </div>
                                         <div class="mb-3">
                                             <label for="due-date" class="form-label fs-7">Due Date</label>
                                             <input type="text" 
-                                                id="due-date" 
+                                                id="due-date"
                                                 name="due_date"
-                                                class="form-control fs-7" 
-                                                placeholder="Select due date" 
+                                                class="form-control fs-7"
+                                                placeholder="Select due date"
                                                 required
                                                 readonly="readonly"
+                                                {% if not po_header_editable %}disabled{% endif %}
                                                 value="{{ purchase_order.due_date if purchase_order.due_date else '' }}"
                                                 >
                                         </div>
@@ -176,7 +192,9 @@
                                         <div class="po-attach-row">
                                             <div class="mb-3">
                                                 <label class="form-label fs-7" for="po-attachment-select">Attachments</label>
-                                                <input class="form-control fs-7" type="file" id="po-attachment-select" name="po_attachment_select" multiple="">
+                                                <input class="form-control fs-7" type="file" id="po-attachment-select" name="po_attachment_select" multiple=""
+                                                    accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg"
+                                                    {% if not po_attachments_editable %}disabled{% endif %}>
                                             </div>
                                             <div class="mb-3">
                                                 <ul class="list-group fs-7" id="po-attachment-list" aria-label="Purchase order attachments" style="max-height: 8rem; overflow-y: auto; overflow-x: hidden;">
@@ -191,7 +209,7 @@
                                                                 class="btn btn-sm btn-outline-danger ms-2"
                                                                 data-attachment-delete
                                                                 data-delete-url="{{ url_for('purchase_order_form.delete_purchase_order_attachment', purchase_order_id=purchase_order.id, attachment_id=attachment.id) }}"
-                                                                {% if purchase_order.status|trim|lower == 'canceled' %}disabled{% endif %}
+                                                                {% if not po_attachments_editable %}disabled{% endif %}
                                                                 aria-label="Delete {{ attachment.file_name }}"
                                                                 title="Delete attachment">
                                                             <i class="bi bi-x" aria-hidden="true"></i>
@@ -202,25 +220,27 @@
                                             </div>
                                         </div>
                                         <div class="mb-3">
-                                            <label for="new-garment-job-description" class="form-label fs-7">
+                                            <label for="po-notes" class="form-label fs-7">
                                                 Notes
                                             </label>
                                             <textarea class="form-control fs-7"
-                                                    id="new-garment-job-description"
-                                                    name="description"
+                                                    id="notes"
+                                                    name="notes"
                                                     style="height: 8.45rem"
+                                                    {% if po_locked %}disabled{% endif %}
                                             >{{ purchase_order.notes if purchase_order.notes else '' }}</textarea>
                                         </div>
                                     </div>
                                 </div>
                                 <div class="po-add-item-button">
-                                    <button type="button" class="btn btn-sm btn-outline-success mb-2" id="btn-add-po-item" disabled>+ Add item</button>
+                                    <button type="button" class="btn btn-sm btn-outline-success mb-2" id="btn-add-po-item" disabled {% if not po_items_editable %}data-items-locked="true"{% endif %}>+ Add item</button>
                                 </div>
                                 <div class="po-table-wrapper">
                                     <table id="po-line-items" name="po_line_items">
                                         <thead>
                                                 <tr>
                                                     <th scope="col">Garment Type</th>
+                                                    <th scope="col">Brand</th>
                                                     <th scope="col">Item Code</th>
                                                     <th scope="col">Style Name</th>
                                                     <th scope="col">Size</th>
@@ -247,6 +267,9 @@
                                                             </option>
                                                         {% endfor %}
                                                     </select>
+                                                </td>
+                                                <td style="width: 150px;">
+                                                    <input type="text" class="form-control fs-7" id="{% if loop.first %}brand{% else %}brand-{{ loop.index }}{% endif %}" name="brand" maxlength="50" value="{{ item.brand if item else '' }}" required disabled>
                                                 </td>
                                                 <td style="width: 200px;">
                                                     <input type="hidden" name="purchase_order_item_id" value="{{ item.id if item else '' }}">
@@ -282,7 +305,7 @@
                                                             title="Remove" 
                                                             data-row-remove
                                                             data-delete-url="{{ url_for('purchase_order_form.delete_purchase_order_item', purchase_order_id=purchase_order.id, item_id=item.id) if item else '' }}"
-                                                            {% if purchase_order.status|trim|lower == 'canceled' %}disabled{% endif %}
+                                                            {% if not po_items_editable %}data-items-locked="true"{% endif %}
                                                             disabled
                                                         >
                                                         <i class="bi bi-x"></i></button>
@@ -309,9 +332,9 @@
                                             title="Cancel purchase order"
                                             data-bs-toggle="modal"
                                             data-bs-target="#modal-cancel-po"
-                                            {% if purchase_order.status|trim|lower in ('canceled','completed') %}disabled{% endif %}
+                                            {% if po_locked %}disabled{% endif %}
                                         >Cancel PO</button>
-                                        <button type="submit" class="btn btn-primary" title="Save purchase order" {% if purchase_order.status|trim|lower == 'canceled' %}disabled{% endif %}>Save</button>
+                                        <button type="submit" id="btn-save-po" class="btn btn-primary" title="Save purchase order" {% if po_locked %}disabled{% endif %}>Save</button>
                                     </div>
                                 </div>
 

@@ -16,6 +16,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const attachmentList = document.getElementById("po-attachment-list");
 
     if (attachmentInput && attachmentList) {
+
         const refreshAttachmentList = () => {
             attachmentList.querySelectorAll("[data-pending-file]").forEach((item) => item.remove());
 
@@ -41,7 +42,35 @@ document.addEventListener("DOMContentLoaded", () => {
             });
         };
 
-        attachmentInput.addEventListener("change", refreshAttachmentList);
+        const ALLOWED_ATTACHMENT_EXTENSIONS = [".pdf", ".doc", ".docx", ".png", ".jpg", ".jpeg"];
+
+        // Reject any selected file whose extension is not allowed, with a
+        // message listing which files were refused.
+        const validateAttachmentFiles = () => {
+            const rejected = Array.from(attachmentInput.files || [])
+                .filter((file) => {
+                    const lastDot = file.name.lastIndexOf(".");
+                    const extension = lastDot === -1 ? "" : file.name.slice(lastDot).toLowerCase();
+                    return !ALLOWED_ATTACHMENT_EXTENSIONS.includes(extension);
+                });
+
+            if (rejected.length) {
+                attachmentInput.value = "";
+                window.alert(
+                    "These file types are not allowed: "
+                    + rejected.map((file) => file.name).join(", ")
+                    + "\nAllowed types: PDF, DOC, DOCX, PNG, JPG, JPEG."
+                );
+                return false;
+            }
+            return true;
+        };
+
+        attachmentInput.addEventListener("change", () => {
+            if (validateAttachmentFiles()) {
+                refreshAttachmentList();
+            }
+        });
         attachmentList.addEventListener("click", async (event) => {
             const removePendingButton = event.target.closest("[data-remove-pending-file]");
             if (removePendingButton) {
@@ -82,12 +111,32 @@ document.addEventListener("DOMContentLoaded", () => {
     const customerCodeInput = document.getElementById("customer-code");
     const poNumberInput = document.getElementById("po-number");
     const purchaseOrderIdInput = document.getElementById("po-id");
+    const notesInput = document.getElementById("notes");
     const lineItemsTable = document.getElementById("po-line-items");
     const lineItemsBody = document.getElementById("po-line-items-body");
     const addItemButton = document.getElementById("btn-add-po-item");
     const form = lineItemsTable?.closest("form");
-    const isPurchaseOrderCanceled = form?.dataset.poCanceled === "true";
     const newItemsInput = document.getElementById("new-purchase-order-items");
+    const savePoButton = document.getElementById("btn-save-po");
+    const cancelPoButton = document.getElementById("btn-cancel-po");
+
+    // Status-driven permissions, mirroring the server-side rules:
+    // full edit: Drafted/Received; partial (notes + attachments only): Planned/Sampling/In-production;
+    // locked: Canceled/Partially Completed/Completed.
+    const PO_STATUS_PERMISSIONS = {
+        "drafted": { header: true, notes: true, attachments: true, items: true, cancel: true, save: true },
+        "received": { header: true, notes: true, attachments: true, items: true, cancel: true, save: true },
+        "planned": { header: false, notes: true, attachments: true, items: false, cancel: true, save: true },
+        "sampling": { header: false, notes: true, attachments: true, items: false, cancel: true, save: true },
+        "in-production": { header: false, notes: true, attachments: true, items: false, cancel: true, save: true },
+        "canceled": { header: false, notes: false, attachments: false, items: false, cancel: false, save: false },
+        "partially completed": { header: false, notes: false, attachments: false, items: false, cancel: false, save: false },
+        "completed": { header: false, notes: false, attachments: false, items: false, cancel: false, save: false },
+    };
+    const poStatus = (form?.dataset.poStatus || "").trim().toLowerCase();
+    const poPermissions = PO_STATUS_PERMISSIONS[poStatus] || {
+        header: false, notes: false, attachments: false, items: false, cancel: false, save: false,
+    };
 
     if (
         !customerCodeInput ||
@@ -129,6 +178,7 @@ document.addEventListener("DOMContentLoaded", () => {
         rows.forEach((row) => {
             const codeInput = getRowField(row, "code");
             const garmentTypeSelect = getRowField(row, "garment_type_id");
+            const brandInput = getRowField(row, "brand");
             const styleNameInput = getRowField(row, "style_name");
             const sizeInput = getRowField(row, "size");
             const colorInput = getRowField(row, "color");
@@ -137,36 +187,45 @@ document.addEventListener("DOMContentLoaded", () => {
             const removeButton = row.querySelector("[data-row-remove]");
 
             const rowHeaderReady = headerReady && Boolean(garmentTypeSelect?.value);
-            if (garmentTypeSelect) garmentTypeSelect.disabled = !headerReady;
-            if (codeInput) codeInput.disabled = !rowHeaderReady;
+            const itemsEditable = poPermissions.items;
+            if (garmentTypeSelect) garmentTypeSelect.disabled = !itemsEditable || !headerReady;
+            if (codeInput) codeInput.disabled = !itemsEditable || !rowHeaderReady;
 
             row.querySelectorAll(
-                'input[name="style_name"], input[name="size"], input[name="color"], input[name="quantity"], input[name="unit-price"]',
+                'input[name="brand"], input[name="style_name"], input[name="size"], input[name="color"], input[name="quantity"], input[name="unit-price"]',
             ).forEach((input) => {
-                input.disabled = !rowHeaderReady;
+                input.disabled = !itemsEditable || !rowHeaderReady;
             });
 
             const rowCanSave = Boolean(
                 rowHeaderReady &&
                     codeInput?.value.trim() &&
+                    brandInput?.value.trim() &&
                     styleNameInput?.value.trim() &&
                     sizeInput?.value.trim() &&
                     colorInput?.value.trim() &&
                     quantityInput?.value.trim(),
             );
             if (saveButton) {
-                saveButton.disabled = isPurchaseOrderCanceled || !rowCanSave || row.dataset.rowSaved === "true";
+                saveButton.disabled = !itemsEditable || !rowCanSave || row.dataset.rowSaved === "true";
             }
-            if (removeButton) removeButton.disabled = isPurchaseOrderCanceled || !headerReady;
+            if (removeButton) removeButton.disabled = !itemsEditable || !headerReady;
         });
 
         addItemButton.disabled = !(
-            !isPurchaseOrderCanceled &&
+            poPermissions.items &&
             headerReady &&
             currentRow &&
             currentRow.dataset.rowSaved === "true"
         );
         lineItemsTable.setAttribute("aria-disabled", String(!headerReady));
+
+        // Keep footer buttons aligned with the status permissions.
+        if (savePoButton) savePoButton.disabled = !poPermissions.save;
+        if (cancelPoButton) cancelPoButton.disabled = !poPermissions.cancel;
+
+        // Notes follow the status rules independently of the four header fields.
+        if (notesInput) notesInput.disabled = !poPermissions.notes;
     };
 
     // Create the next line item after the current row has been saved.
@@ -217,6 +276,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 const itemData = {
                     code: getRowField(row, "code")?.value.trim() || "",
                     garment_type_id: getRowField(row, "garment_type_id")?.value || "",
+                    brand: getRowField(row, "brand")?.value.trim() || "",
                     style_name: getRowField(row, "style_name")?.value.trim() || "",
                     size: getRowField(row, "size")?.value.trim() || "",
                     color: getRowField(row, "color")?.value.trim() || "",
@@ -369,6 +429,7 @@ document.addEventListener("DOMContentLoaded", () => {
             .map((row) => ({
                 code: getRowField(row, "code")?.value.trim() || "",
                 garment_type_id: getRowField(row, "garment_type_id")?.value || "",
+                brand: getRowField(row, "brand")?.value.trim() || "",
                 style_name: getRowField(row, "style_name")?.value.trim() || "",
                 size: getRowField(row, "size")?.value.trim() || "",
                 color: getRowField(row, "color")?.value.trim() || "",

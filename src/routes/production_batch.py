@@ -7,9 +7,13 @@ from flask import (
     request,
     send_from_directory,
     url_for,
+    jsonify,
+    current_app
 )
 from flask_login import current_user, login_required
 from pathlib import Path
+from uuid import uuid4
+from werkzeug.utils import secure_filename
 from sqlalchemy import String, cast, func, or_, literal
 from sqlalchemy.exc import IntegrityError
 
@@ -19,33 +23,17 @@ from src.extensions import db
 
 production_batch_bp = Blueprint("production_batch", __name__)
 
-
-@production_batch_bp.get("/storage/attachments/<path:filename>")
-@login_required
-def serve_attachment_image(filename):
-    """Serve stored attachment files to signed-in users."""
-    storage_root = Path(__file__).resolve().parents[2] / "storage" / "attachments"
-    return send_from_directory(
-        storage_root,
-        filename,
-        as_attachment=False,
-        conditional=True,
-    )
-
 @production_batch_bp.get("/garment-type-images/<path:filename>")
 @login_required
-def serve_garment_type_image(filename):
+def serve_garment_type_image(path):
     """Serve garment type images to signed-in users."""
     image_root = (
         Path(__file__).resolve().parents[2]
-        / "static"
-        / "images"
-        / "garment_types"
     )
 
     return send_from_directory(
         image_root,
-        filename,
+        path,
         as_attachment=False,
         conditional=True,
     )
@@ -76,7 +64,7 @@ def list_production_batch():
         "item_code": models.ProductionBatch.item_code,
         "garment_type_code": garment_type_code,
         "style_name": models.ProductionBatch.style_name,
-        "quantity": models.ProductionBatch.quantity,
+        "quantity": cast(models.ProductionBatch.quantity, String),
         "status": models.ProductionBatch.status,
         "created_by": created_by,
         "created_at": cast(models.ProductionBatch.created_at, String),
@@ -88,12 +76,16 @@ def list_production_batch():
         search_field = "all_fields"
 
     # Start with the production batch and join User, Worker, PurchaseOrder, GarmentType
+    
+
     statement = (
         db.select(
             models.ProductionBatch,
             models.Worker,
             models.PurchaseOrder,
-            models.GarmentType
+            models.GarmentType.image,
+            models.GarmentType.code.label("garment_type_code"),
+            models.Customer.name,
         ).join(
             models.User,
             models.ProductionBatch.created_by_user_id == models.User.id
@@ -106,6 +98,9 @@ def list_production_batch():
         ).join(
             models.GarmentType,
             models.ProductionBatch.garment_type_id == models.GarmentType.id
+        ).outerjoin(
+            models.Customer,
+            models.PurchaseOrder.customer_id == models.Customer.id
         ).where(
             ~models.ProductionBatch.status.in_(("Canceled", "Completed"))
         )
@@ -136,7 +131,7 @@ def list_production_batch():
         "item_code": models.ProductionBatch.item_code,
         "garment_type_code": garment_type_code,
         "style_name": models.ProductionBatch.style_name,
-        "quantity": models.ProductionBatch.quantity,
+        "quantity": cast(models.ProductionBatch.quantity, String),
         "status": models.ProductionBatch.status,
         "created_by": created_by,
         "created_at": cast(models.ProductionBatch.created_at, String),
@@ -168,6 +163,28 @@ def list_production_batch():
         max_per_page=50,
     )
 
+    # db.paginate() returns only the first element of each row (the batch
+    # entity), so re-execute the current page to get the full row tuples.
+    page_rows = db.session.execute(
+        statement
+        .limit(pagination.per_page)
+        .offset((pagination.page - 1) * pagination.per_page)
+    ).all()
+
+    # Flatten each (batch, worker, purchase_order, image, ...) row
+    # into a dict for straightforward card rendering in the template.
+    batch_cards = [
+        {
+            "batch": batch,
+            "worker": worker,
+            "purchase_order": purchase_order,
+            "garment_type_image": image,
+            "garment_type_code": garment_type_code,
+            "customer_name": customer_name,
+        }
+        for batch, worker, purchase_order, image, garment_type_code, customer_name in page_rows
+    ]
+
     # Load batch list to be created
     row_num = func.row_number().over()
 
@@ -184,15 +201,21 @@ def list_production_batch():
         + cast(batch_code_num, String)
     )
 
+    batch_item_code = db.select(
+        models.ProductionBatch.item_code
+    )
+
     create_batch_smt = (
         db.select(
             row_num.label("row_num"),
             batch_code.label("batch_code"),
             models.PurchaseOrder.id.label("purchase_order_id"),
             models.PurchaseOrder.po_number,
+            models.Customer.code.label("customer_code"),
             models.GarmentType.id.label("garment_type_id"),
             models.GarmentType.code.label("garment_type_code"),
             models.PurchaseOrderItem.code.label("item_code"),
+            models.PurchaseOrderItem.brand,
             models.PurchaseOrderItem.style_name,
             func.sum(models.PurchaseOrderItem.quantity).label("batch_quantity"),
         )
@@ -209,14 +232,16 @@ def list_production_batch():
             models.Customer,
             models.PurchaseOrder.customer_id == models.Customer.id,
         ).where(
-            models.PurchaseOrder.status == 'Received'
+            models.PurchaseOrderItem.code.not_in(batch_item_code)
         )
         .group_by(
             models.PurchaseOrder.id,
             models.PurchaseOrder.po_number,
+            models.Customer.code,
             models.GarmentType.id,
             models.GarmentType.code,
             models.PurchaseOrderItem.code,
+            models.PurchaseOrderItem.brand,
             models.PurchaseOrderItem.style_name,
         )
     )
@@ -226,11 +251,205 @@ def list_production_batch():
 
     return render_template(
         "production-batch.html",
-        batches=pagination.items,
+        batches=batch_cards,
         pagination=pagination,
         search_query=search_query,
         search_field=search_field,
         create_batch_items=create_batch_items,
         sort_by=sort_by,
         sort_direction=sort_direction,
+    )
+
+#=========================== PRODUCTION BATCH: BULK CREATE ===========================
+@production_batch_bp.post("/production_batch/bulk_create")
+@login_required
+def production_batch_create_form():
+    batch_data = request.get_json(silent=True)
+
+    # Fetch clients expect JSON responses; plain form posts get flash + redirect.
+    wants_json = request.accept_mimetypes.best == "application/json" or request.is_json
+
+    if not batch_data:
+        flash("No production batch can be created.", "info")
+        if wants_json:
+            return jsonify(error="No production batches were selected."), 400
+        return redirect(url_for("production_batch.list_production_batch"))
+
+    try:
+        batch_items = [
+            models.ProductionBatch(
+                purchase_order_id=row['purchase_order_id'],
+                garment_type_id=row['garment_type_id'],
+                created_by_user_id=current_user.id,
+                code=row['batch_code'],
+                brand=row['brand'],
+                item_code=row['item_code'],
+                style_name=row['style_name'],
+                quantity=row['batch_quantity'],
+                status='Planned'
+            )
+            for row in batch_data
+        ]
+
+        db.session.add_all(batch_items)
+        db.session.flush()
+        for batch_item in batch_items:
+            db.session.refresh(batch_item)
+
+        for batch_item in batch_items:
+            write_audit_log(
+                        db=db,
+                        record=batch_item,
+                        action="CREATE",
+                        new_values=snapshot_record(batch_item),
+                        change_summary=f"Production batch {batch_item.code} created",
+                    )
+
+        # Move every purchase order that just received batches from Received to Planned.
+        purchase_order_ids = {row['purchase_order_id'] for row in batch_data}
+        for purchase_order_id in purchase_order_ids:
+            purchase_order = db.session.get(models.PurchaseOrder, purchase_order_id)
+            if purchase_order is None or (purchase_order.status or "").strip().casefold() != "received":
+                continue
+
+            old_values = snapshot_record(purchase_order)
+            purchase_order.status = "Planned"
+            purchase_order.updated_at = db.func.current_timestamp()
+
+            db.session.flush()
+            db.session.refresh(purchase_order)
+            write_audit_log(
+                db=db,
+                record=purchase_order,
+                action="UPDATE",
+                old_values=old_values,
+                new_values=snapshot_record(purchase_order),
+                change_summary=f"Purchase order {purchase_order.po_number or purchase_order.id} planned",
+            )
+
+        db.session.commit()
+
+        # Flash without redirecting for fetch clients: the redirect's automatic
+        # follow-up GET would consume the flash inside the fetch call, so the
+        # browser never sees it. Returning JSON lets the JS reload the page,
+        # and the fresh GET then renders the queued toast.
+        flash("Production batch created successfully.", "success")
+        if wants_json:
+            return jsonify(
+                message="Production batch created successfully.",
+                created=len(batch_items),
+            ), 201
+        return redirect(url_for("production_batch.list_production_batch"))
+
+    except IntegrityError:
+        db.session.rollback()
+
+        flash("Production batch can't be created. Try again.", "danger")
+        if wants_json:
+            return jsonify(error="Production batch can't be created. Try again."), 409
+        return redirect(url_for("production_batch.list_production_batch"))
+        
+        
+#=========================== PRODUCTION BATCH IMAGE UPDATE ===========================
+PRODUCTION_BATCH_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png"}
+PRODUCTION_BATCH_IMAGE_UPLOAD_DIRECTORY = (
+    Path(__file__).resolve().parents[2] / "static" / "images" / "uploads" / "production_batches"
+)
+
+
+def remove_production_batch_image(stored_image):
+    """Remove a previously uploaded batch image file, if it is one."""
+    if not stored_image:
+        return
+
+    static_root = (Path(__file__).resolve().parents[2] / "static").resolve()
+    upload_root = PRODUCTION_BATCH_IMAGE_UPLOAD_DIRECTORY.resolve()
+    stored_path = Path(stored_image)
+
+    if stored_path.is_absolute():
+        resolved_path = stored_path.resolve()
+    elif len(stored_path.parts) == 1:
+        resolved_path = (upload_root / stored_path.name).resolve()
+    else:
+        resolved_path = (static_root / stored_path).resolve()
+
+    if resolved_path.is_relative_to(upload_root) and resolved_path.is_file():
+        try:
+            resolved_path.unlink(missing_ok=True)
+        except OSError:
+            current_app.logger.exception(
+                "Could not remove production batch image %s", resolved_path
+            )
+
+
+@production_batch_bp.post("/production_batch/<int:batch_id>/image")
+@login_required
+def update_production_batch_image(batch_id):
+    """Store a locally selected image and set it as the batch's picture."""
+    batch = db.session.get(models.ProductionBatch, batch_id)
+    if batch is None:
+        return jsonify(error="Production batch not found."), 404
+
+    uploaded_file = request.files.get("image")
+    if uploaded_file is None or not uploaded_file.filename:
+        return jsonify(error="Choose an image file to upload."), 400
+
+    safe_name = secure_filename(uploaded_file.filename)
+    extension = Path(safe_name).suffix.lower()
+    uploaded_file.stream.seek(0)
+    signature = uploaded_file.stream.read(8)
+    uploaded_file.stream.seek(0)
+
+    # Verify the signature matches the claimed extension before storing.
+    is_png = extension == ".png" and signature == b"\x89PNG\r\n\x1a\n"
+    is_jpeg = extension in {".jpg", ".jpeg"} and signature.startswith(b"\xff\xd8\xff")
+    if not (is_png or is_jpeg):
+        return jsonify(error="Choose a valid JPEG or PNG image."), 400
+
+    stored_name = f"{uuid4().hex}{extension}"
+    destination = PRODUCTION_BATCH_IMAGE_UPLOAD_DIRECTORY / stored_name
+
+    try:
+        PRODUCTION_BATCH_IMAGE_UPLOAD_DIRECTORY.mkdir(parents=True, exist_ok=True)
+        uploaded_file.save(destination)
+    except OSError:
+        current_app.logger.exception("Failed to store production batch image")
+        return jsonify(error="The batch image could not be saved."), 500
+
+    relative_path = f"images/uploads/production_batches/{stored_name}"
+
+    old_values = snapshot_record(batch)
+    old_image = batch.image
+    batch.image = relative_path
+    batch.updated_at = db.func.current_timestamp()
+
+    try:
+        db.session.flush()
+        db.session.refresh(batch)
+        write_audit_log(
+            db=db,
+            record=batch,
+            action="UPDATE",
+            old_values=old_values,
+            new_values=snapshot_record(batch),
+            change_summary=f"Production batch {batch.code} image updated",
+        )
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        destination.unlink(missing_ok=True)
+        current_app.logger.exception(
+            "Failed to update production batch image for batch %s", batch_id
+        )
+        return jsonify(error="Could not update the batch image."), 500
+
+    # Clean up the replaced file only after a successful commit.
+    if old_image != relative_path:
+        remove_production_batch_image(old_image)
+
+    return jsonify(
+        success=True,
+        batch_id=batch.id,
+        image=relative_path,
+        image_url=url_for("static", filename=relative_path),
     )
