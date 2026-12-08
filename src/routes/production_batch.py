@@ -14,7 +14,7 @@ from flask_login import current_user, login_required
 from pathlib import Path
 from uuid import uuid4
 from werkzeug.utils import secure_filename
-from sqlalchemy import String, cast, func, or_, literal
+from sqlalchemy import String, cast, func, or_, literal, and_, tuple_
 from sqlalchemy.exc import IntegrityError
 
 import src.models as models
@@ -201,8 +201,9 @@ def list_production_batch():
         + cast(batch_code_num, String)
     )
 
-    batch_item_code = db.select(
-        models.ProductionBatch.item_code
+    existing_batch = db.select(
+        models.ProductionBatch.purchase_order_id,
+        models.ProductionBatch.item_code,
     )
 
     create_batch_smt = (
@@ -232,7 +233,10 @@ def list_production_batch():
             models.Customer,
             models.PurchaseOrder.customer_id == models.Customer.id,
         ).where(
-            models.PurchaseOrderItem.code.not_in(batch_item_code)
+            tuple_(
+                models.PurchaseOrder.id,
+                models.PurchaseOrderItem.code,
+            ).not_in(existing_batch)
         )
         .group_by(
             models.PurchaseOrder.id,

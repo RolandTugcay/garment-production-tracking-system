@@ -96,7 +96,7 @@
                                         <div class="batch-card-top">
                                             <div class="batch-card-top-cell">
                                                 <span>{{ batch.code }}</span>
-                                                <small>{{ entry.garment_type_code }}</small>
+                                                <small>{{ entry.garment_type_code }} / {{ batch.quantity }} pieces</small>
                                             </div>
                                             <div>
                                                 {% if batch.status == 'Planned' %}
@@ -119,20 +119,20 @@
                                         <div class="batch-meta">
                                             <div>
                                                 <div class="batch-meta-cell">
-                                                    <small>Item code</small>
-                                                    <strong>{{ batch.item_code }}</strong>
+                                                    <small>Brand</small>
+                                                    <strong>{{ batch.brand }}</strong>
                                                 </div>
                                                 <div class="batch-meta-cell">
                                                     <small>Purchase order</small>
                                                     <strong>{{ purchase_order.po_number }}</strong>
                                                 </div>
-
                                             </div>
                                             <div>
                                                 <div class="batch-meta-cell">
-                                                    <small>Batch quantity</small>
-                                                    <strong>{{ batch.quantity }} pieces</strong>
+                                                    <small>Item code</small>
+                                                    <strong>{{ batch.item_code }}</strong>
                                                 </div>
+                                                
                                                 <div class="batch-meta-cell">
                                                     <small>Customer</small>
                                                     <strong>{{ entry.customer_name or '—' }}</strong>
