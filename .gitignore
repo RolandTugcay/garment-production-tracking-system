@@ -17,3 +17,7 @@ venv/
 
 # Storage
 storage/attachments/
+
+# Temporary files
+
+tmp/
