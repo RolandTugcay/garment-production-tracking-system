@@ -121,6 +121,7 @@
                                     <table class="table table-hover align-middle m-0 fs-7" role="table">
                                         <thead>
                                             <tr>
+                                                <th scope="col"></th>
                                                 {{ sort_header("Code", "code", sort_by, sort_direction) }}
                                                 {{ sort_header("Name", "name", sort_by, sort_direction) }}
                                                 {{ sort_header("Description", "description", sort_by, sort_direction) }}
@@ -133,6 +134,18 @@
                                         <tbody>
                                             {% for garment_type in garment_types %}
                                             <tr>
+                                                <td>
+                                                    {% if garment_type.image %}
+                                                    <img src="{{ url_for('static', filename=garment_type.image) }}"
+                                                         alt="{{ garment_type.name }} image"
+                                                         loading="lazy"
+                                                         width="48"
+                                                         height="48"
+                                                         style="object-fit: cover; border-radius: 0.25rem;">
+                                                    {% else %}
+                                                    <span class="text-body-secondary">—</span>
+                                                    {% endif %}
+                                                </td>
                                                 <td class="text-primary" style="font-weight:500;">
                                                     <a href="{{ url_for('garment_jobs.list_garment_jobs', garment_type_id=garment_type.id, garment_type_name=garment_type.name) }}"
                                                         title="Manage job template for {{ garment_type.name }}"
@@ -163,7 +176,8 @@
                                                         data-garment-type-code="{{ garment_type.code }}"
                                                         data-garment-type-name="{{ garment_type.name }}"
                                                         data-garment-type-description="{{ garment_type.description or '' }}"
-                                                        data-garment-type-status="{{ garment_type.status }}">
+                                                        data-garment-type-status="{{ garment_type.status }}"
+                                                        data-garment-type-image="{{ url_for('static', filename=garment_type.image) if garment_type.image else '' }}">
                                                         <i class="bi bi-pencil" aria-hidden="true"></i>
                                                     </button>
                                                     <button type="button" 
@@ -183,7 +197,7 @@
                                             </tr>
                                             {% else %}
                                             <tr>
-                                                <td colspan="7" class="text-center text-body-secondary py-4">
+                                                <td colspan="9" class="text-center text-body-secondary py-4">
                                                     No garment types have been added yet.
                                                 </td>
                                             </tr>
@@ -272,7 +286,8 @@
                             <form id="garment-type-form-save"
                                 action="{{ url_for('garment_types.create_garment_type') }}"
                                 data-create-url="{{ url_for('garment_types.create_garment_type') }}"
-                                method="post">
+                                method="post"
+                                enctype="multipart/form-data">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <div class="modal-header">
                                     <h5 class="modal-title fs-6" id="modal-save-garment-type-label">
@@ -322,6 +337,51 @@
                                         </div>
                                     </div>
                                     <div class="mb-3">
+                                        <label for="new-garment-type-image-source" class="form-label fs-7">
+                                            Image
+                                        </label>
+                                        <select class="form-select fs-7" id="new-garment-type-image-source">
+                                            <option value="default" selected>Default images</option>
+                                            <option value="upload">Select from Computer</option>
+                                        </select>
+                                        <input type="hidden" id="garment-type-image-source-input" name="image_source" value="none">
+                                        <input type="hidden" id="garment-type-default-image-input" name="default_image" value="">
+                                    </div>
+                                    <div class="mb-3" id="garment-type-image-gallery-panel">
+                                        <div id="garment-type-image-gallery"
+                                             class="d-flex flex-wrap gap-2 p-2 border rounded overflow-auto"
+                                             style="max-height: 190px;">
+                                            {% for image_name in default_garment_type_images %}
+                                            <button type="button"
+                                                class="btn p-1 garment-type-gallery-item"
+                                                data-image-name="{{ image_name }}"
+                                                data-image-url="{{ url_for('static', filename='images/garment_icons/' ~ image_name) }}"
+                                                aria-pressed="false"
+                                                title="{{ image_name }}">
+                                                <img src="{{ url_for('static', filename='images/garment_icons/' ~ image_name) }}"
+                                                     alt="{{ image_name.replace('-', ' ') }}"
+                                                     loading="lazy"
+                                                     width="64"
+                                                     height="64"
+                                                     style="object-fit: cover; border-radius: 0.25rem;">
+                                            </button>
+                                            {% else %}
+                                            <span class="text-body-secondary fs-7">No default images available.</span>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                    <div class="mb-3" id="garment-type-image-upload-panel" hidden>
+                                        <label for="new-garment-type-image" class="form-label fs-7">
+                                            Choose image file
+                                        </label>
+                                        <input class="form-control fs-7" type="file" id="new-garment-type-image" name="image" accept="image/png, image/jpeg">
+                                    </div>
+                                    <img id="garment-type-image-preview"
+                                         class="img-thumbnail mt-2"
+                                         alt="Garment type image preview"
+                                         style="max-height: 140px;"
+                                         hidden>
+                                    <div class="mb-3 pt-4">
                                         <label for="new-garment-type-description" class="form-label fs-7">
                                             Description
                                         </label>

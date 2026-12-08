@@ -2,6 +2,7 @@
 from flask import (
     Blueprint,
     abort,
+    current_app,
     flash,
     redirect,
     render_template,
@@ -9,8 +10,11 @@ from flask import (
     url_for,
 )
 from flask_login import login_required
+from pathlib import Path
 from sqlalchemy import String, cast, func, or_
 from sqlalchemy.exc import IntegrityError
+from uuid import uuid4
+from werkzeug.utils import secure_filename
 
 import src.models as models
 from src.audit import snapshot_record, write_audit_log
@@ -21,6 +25,91 @@ from src.extensions import db
 garment_types_bp = Blueprint("garment_types", __name__)
 
 GARMENT_TYPE_STATUSES = {"Active", "Inactive"}
+GARMENT_TYPE_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png"}
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+GARMENT_TYPE_IMAGE_DIRECTORY = PROJECT_ROOT / "static" / "images" / "garment_icons"
+GARMENT_TYPE_UPLOAD_DIRECTORY = PROJECT_ROOT / "static" / "images" / "uploads" / "garment_icons"
+
+
+def save_garment_type_image(uploaded_file):
+    """Validate and store a local JPEG or PNG upload outside the built-in gallery."""
+    if uploaded_file is None or not uploaded_file.filename:
+        return None, None
+
+    safe_name = secure_filename(uploaded_file.filename)
+    extension = Path(safe_name).suffix.lower()
+    uploaded_file.stream.seek(0)
+    signature = uploaded_file.stream.read(8)
+    uploaded_file.stream.seek(0)
+
+    is_png = extension == ".png" and signature == b"\x89PNG\r\n\x1a\n"
+    is_jpeg = extension in {".jpg", ".jpeg"} and signature.startswith(b"\xff\xd8\xff")
+    if not (is_png or is_jpeg):
+        return None, "Choose a valid JPEG or PNG image."
+
+    stored_name = f"{uuid4().hex}{extension}"
+    destination = GARMENT_TYPE_UPLOAD_DIRECTORY / stored_name
+
+    try:
+        GARMENT_TYPE_UPLOAD_DIRECTORY.mkdir(parents=True, exist_ok=True)
+        uploaded_file.save(destination)
+    except OSError:
+        return None, "The garment type image could not be saved."
+
+    return f"images/uploads/garment_icons/{stored_name}", None
+
+
+def resolve_garment_type_image(source, default_filename=None, uploaded_file=None):
+    """Resolve a selected built-in image or store a local upload."""
+    if source == "none":
+        return None, None
+
+    if source == "default":
+        filename = (default_filename or "").strip()
+
+        # An open gallery with no thumbnail chosen simply means "no image".
+        if not filename:
+            return None, None
+
+        if (
+            not filename
+            or Path(filename).name != filename
+            or secure_filename(filename) != filename
+            or Path(filename).suffix.lower() not in GARMENT_TYPE_IMAGE_EXTENSIONS
+            or not (GARMENT_TYPE_IMAGE_DIRECTORY / filename).is_file()
+        ):
+            return None, "Choose a valid built-in garment type image."
+        return f"images/garment_icons/{filename}", None
+
+    if source == "upload":
+        if uploaded_file is None or not uploaded_file.filename:
+            return None, None
+        return save_garment_type_image(uploaded_file)
+
+    return None, "Choose a valid image source."
+
+
+def remove_garment_type_image(stored_image):
+    """Remove an uploaded image without ever deleting a built-in gallery image."""
+    if not stored_image:
+        return
+
+    static_root = (PROJECT_ROOT / "static").resolve()
+    upload_directory = (static_root / "uploads" / "garment_icons").resolve()
+    stored_path = Path(stored_image)
+
+    if stored_path.is_absolute():
+        resolved_path = stored_path.resolve()
+    elif len(stored_path.parts) == 1:
+        resolved_path = (upload_directory / stored_path.name).resolve()
+    else:
+        resolved_path = (static_root / stored_path).resolve()
+
+    if resolved_path.is_relative_to(upload_directory) and resolved_path.is_file():
+        try:
+            resolved_path.unlink(missing_ok=True)
+        except OSError:
+            current_app.logger.exception("Could not remove garment type image %s", resolved_path)
 
 #=========================== GARMENT TYPES LIST, SEARCH, SORT, PAGINATE ===========================
 @garment_types_bp.get("/garment_types")
@@ -117,6 +206,14 @@ def list_garment_types():
             ).scalars()
         )
 
+    # List approved JPEG and PNG files available in the built-in image gallery.
+    default_garment_type_images = sorted(
+        image_path.name
+        for image_path in GARMENT_TYPE_IMAGE_DIRECTORY.iterdir()
+        if image_path.is_file()
+        and image_path.suffix.lower() in GARMENT_TYPE_IMAGE_EXTENSIONS
+    ) if GARMENT_TYPE_IMAGE_DIRECTORY.is_dir() else []
+
     # Send garment type records and page controls to the template.
     return render_template(
         "garment-types.html",
@@ -127,6 +224,7 @@ def list_garment_types():
         sort_by=sort_by,
         sort_direction=sort_direction,
         used_garment_type_ids=used_garment_type_ids,
+        default_garment_type_images=default_garment_type_images,
     )
 
 
@@ -198,6 +296,19 @@ def create_garment_type():
         flash(error, "danger")
         return redirect(url_for("garment_types.list_garment_types"))
 
+    # Resolve the selected built-in image or validate and store a local upload.
+    image_source = (request.form.get("image_source") or "none").strip()
+    image_path, image_error = resolve_garment_type_image(
+        image_source,
+        request.form.get("default_image"),
+        request.files.get("image"),
+    )
+    if image_error:
+        flash(image_error, "danger")
+        return redirect(url_for("garment_types.list_garment_types"))
+    values["image"] = image_path
+    uploaded_image_path = image_path if image_source == "upload" else None
+
     # Construct a garment type model from the validated values.
     garment_type = models.GarmentType(**values)
 
@@ -222,6 +333,8 @@ def create_garment_type():
     except IntegrityError:
         # Roll back both operations when database constraints fail.
         db.session.rollback()
+        if uploaded_image_path:
+            remove_garment_type_image(uploaded_image_path)
         flash(
             "Could not save the garment type. Check that the garment type name and code are unique.",
             "danger",
@@ -246,6 +359,29 @@ def edit_garment_type(garment_type_id):
         flash(error, "danger")
         return redirect(url_for("garment_types.list_garment_types"))
 
+    # Keep the current image unless a different source was explicitly selected
+    # AND a gallery thumbnail or upload file was actually chosen.
+    image_source = (request.form.get("image_source") or "keep").strip()
+    default_image = (request.form.get("default_image") or "").strip()
+    uploaded_image_path = None
+    image_untouched = (
+        image_source in {"default", "upload"}
+        and not default_image
+        and not (request.files.get("image") and request.files["image"].filename)
+    )
+    if image_source != "keep" and not image_untouched:
+        new_image_path, image_error = resolve_garment_type_image(
+            image_source,
+            request.form.get("default_image"),
+            request.files.get("image"),
+        )
+        if image_error:
+            flash(image_error, "danger")
+            return redirect(url_for("garment_types.list_garment_types"))
+        values["image"] = new_image_path
+        if image_source == "upload":
+            uploaded_image_path = new_image_path
+
     # Compare editable fields before touching updated_at or writing an audit row.
     changed_values = {
         field: value
@@ -260,6 +396,7 @@ def edit_garment_type(garment_type_id):
 
     # Capture the original values for the audit log.
     old_values = snapshot_record(garment_type)
+    old_image_path = garment_type.image
 
     # Apply only the fields that changed.
     for field, value in changed_values.items():
@@ -285,10 +422,18 @@ def edit_garment_type(garment_type_id):
 
         # Commit the garment type update and audit row together.
         db.session.commit()
+        if (
+            image_source != "keep"
+            and not image_untouched
+            and old_image_path != values.get("image")
+        ):
+            remove_garment_type_image(old_image_path)
         flash("Garment type updated successfully.", "success")
     except IntegrityError:
         # Roll back all changes when database constraints fail.
         db.session.rollback()
+        if uploaded_image_path:
+            remove_garment_type_image(uploaded_image_path)
         flash(
             "Could not update the garment type. Check that the garment type name is unique.",
             "danger",
