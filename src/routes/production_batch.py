@@ -10,6 +10,7 @@ from flask import (
     jsonify,
     current_app
 )
+
 from flask_login import current_user, login_required
 from pathlib import Path
 from uuid import uuid4
@@ -61,10 +62,10 @@ def list_production_batch():
     search_columns = {
         "code": models.ProductionBatch.code,
         "purchase_order": purchase_order,
+        "brand": models.ProductionBatch.brand,
         "item_code": models.ProductionBatch.item_code,
         "garment_type_code": garment_type_code,
         "style_name": models.ProductionBatch.style_name,
-        "quantity": cast(models.ProductionBatch.quantity, String),
         "status": models.ProductionBatch.status,
         "created_by": created_by,
         "created_at": cast(models.ProductionBatch.created_at, String),
@@ -75,9 +76,29 @@ def list_production_batch():
     if search_field != "all_fields" and search_field not in search_columns:
         search_field = "all_fields"
 
-    # Start with the production batch and join User, Worker, PurchaseOrder, GarmentType
-    
+    #========== Batch cards ==========
+    # Production batch quantity = sum of items quantity for each purchase order
+    total_qty_expr = func.sum(models.PurchaseOrderItem.quantity)
 
+    po_item_totals = (
+        db.select(
+            models.PurchaseOrderItem.purchase_order_id,
+            models.PurchaseOrderItem.brand,
+            models.PurchaseOrderItem.code,
+            models.PurchaseOrderItem.style_name,
+            total_qty_expr.label("total_qty"),
+        )
+        .group_by(
+            models.PurchaseOrderItem.purchase_order_id,
+            models.PurchaseOrderItem.brand,
+            models.PurchaseOrderItem.code,
+            models.PurchaseOrderItem.style_name,
+        )
+        .having(total_qty_expr > 0)
+        .subquery()
+    )
+
+    # Start with the production batch and join User, Worker, PurchaseOrder, GarmentType, Customer
     statement = (
         db.select(
             models.ProductionBatch,
@@ -86,6 +107,7 @@ def list_production_batch():
             models.GarmentType.image,
             models.GarmentType.code.label("garment_type_code"),
             models.Customer.name,
+            func.coalesce(po_item_totals.c.total_qty, 0).label("batch_qty"),
         ).join(
             models.User,
             models.ProductionBatch.created_by_user_id == models.User.id
@@ -95,6 +117,11 @@ def list_production_batch():
         ).join(
             models.PurchaseOrder,
             models.ProductionBatch.purchase_order_id == models.PurchaseOrder.id
+        ).outerjoin(
+            po_item_totals,
+            and_(po_item_totals.c.purchase_order_id == models.ProductionBatch.purchase_order_id,
+                 po_item_totals.c.code == models.ProductionBatch.item_code
+            )
         ).join(
             models.GarmentType,
             models.ProductionBatch.garment_type_id == models.GarmentType.id
@@ -102,7 +129,7 @@ def list_production_batch():
             models.Customer,
             models.PurchaseOrder.customer_id == models.Customer.id
         ).where(
-            ~models.ProductionBatch.status.in_(("Canceled", "Completed"))
+            ~models.PurchaseOrder.status.in_(("Canceled", "Completed"))
         )
     )
 
@@ -128,10 +155,10 @@ def list_production_batch():
         "id": models.ProductionBatch.id,
         "code": models.ProductionBatch.code,
         "purchase_order": purchase_order,
+        "brand": models.ProductionBatch.brand,
         "item_code": models.ProductionBatch.item_code,
         "garment_type_code": garment_type_code,
         "style_name": models.ProductionBatch.style_name,
-        "quantity": cast(models.ProductionBatch.quantity, String),
         "status": models.ProductionBatch.status,
         "created_by": created_by,
         "created_at": cast(models.ProductionBatch.created_at, String),
@@ -181,13 +208,16 @@ def list_production_batch():
             "garment_type_image": image,
             "garment_type_code": garment_type_code,
             "customer_name": customer_name,
+            "batch_qty": batch_qty, 
         }
-        for batch, worker, purchase_order, image, garment_type_code, customer_name in page_rows
+        for batch, worker, purchase_order, image, garment_type_code, customer_name, batch_qty in page_rows
     ]
 
-    # Load batch list to be created
+    #========== Load batch list to be created =========
+    # sequential row number
     row_num = func.row_number().over()
-
+    
+    # batch code
     batch_code_num = func.row_number().over(
         partition_by=models.PurchaseOrder.id,
         order_by=models.PurchaseOrder.id,
@@ -219,6 +249,7 @@ def list_production_batch():
             models.PurchaseOrderItem.brand,
             models.PurchaseOrderItem.style_name,
             func.sum(models.PurchaseOrderItem.quantity).label("batch_quantity"),
+
         )
         .select_from(models.PurchaseOrderItem)
         .join(
@@ -289,7 +320,6 @@ def production_batch_create_form():
                 brand=row['brand'],
                 item_code=row['item_code'],
                 style_name=row['style_name'],
-                quantity=row['batch_quantity'],
                 status='Planned'
             )
             for row in batch_data
@@ -456,4 +486,140 @@ def update_production_batch_image(batch_id):
         batch_id=batch.id,
         image=relative_path,
         image_url=url_for("static", filename=relative_path),
+    )
+
+
+#=========================== PRODUCTION BATCH: VIEW DETAILS ===========================
+@production_batch_bp.get("/production_batch/<int:batch_id>/details")
+@login_required
+def production_batch_details(batch_id):
+    """Return the size/color/quantity breakdown for one production batch."""
+    batch = db.session.get(models.ProductionBatch, batch_id)
+    if batch is None:
+        return jsonify(error="Production batch not found."), 404
+
+    statement = (
+        db.select(
+            models.PurchaseOrderItem.size,
+            models.PurchaseOrderItem.color,
+            models.PurchaseOrderItem.quantity,
+            models.PurchaseOrderItem.unit_price,
+        )
+        .select_from(models.ProductionBatch)
+        .join(
+            models.PurchaseOrderItem,
+            models.PurchaseOrderItem.purchase_order_id == models.ProductionBatch.purchase_order_id,
+        )
+        .where(
+            models.ProductionBatch.id == batch_id,
+            models.PurchaseOrderItem.code == models.ProductionBatch.item_code,
+        )
+        .order_by(
+            models.PurchaseOrderItem.color,
+            models.PurchaseOrderItem.size,
+        )
+    )
+
+    items = db.session.execute(statement).all()
+
+    return jsonify(
+        batch_id=batch.id,
+        batch_code=batch.code,
+        items=[
+            {
+                "size": item.size or "",
+                "color": item.color or "",
+                "quantity": item.quantity,
+                "unit_price": str(item.unit_price) if item.unit_price is not None else "",
+            }
+            for item in items
+        ],
+    )
+
+#=========================== PRODUCTION BATCH: CHANGE STATUS ===========================
+@production_batch_bp.post("/production_batch/<int:batch_id>/status")
+@login_required
+def update_production_batch_status(batch_id):
+    """Change a batch's status and propagate In-production to its purchase order."""
+    batch = db.session.get(models.ProductionBatch, batch_id)
+    if batch is None:
+        return jsonify(error="Production batch not found."), 404
+
+    new_status = (request.form.get("batch_new_status") or "").strip()
+    if new_status not in ("In-production", "Canceled"):
+        return jsonify(error="Choose a status to change to."), 400
+
+    if (batch.status or "").strip() == new_status:
+        return jsonify(error=f"Production batch is already {new_status}."), 409
+
+    # --- 1. Update the batch status (audit logged below). ---
+    batch_old_values = snapshot_record(batch)
+    batch.status = new_status
+    batch.updated_at = db.func.current_timestamp()
+
+    # --- 2. Propagate to the purchase order (logicB). ---
+    purchase_order = db.session.get(models.PurchaseOrder, batch.purchase_order_id)
+    purchase_order_old_values = None
+    purchase_order_changed = False
+
+    if purchase_order is not None:
+        if new_status == "In-production":
+            purchase_order_old_values = snapshot_record(purchase_order)
+            purchase_order.status = "In-production"
+            purchase_order.updated_at = db.func.current_timestamp()
+            purchase_order_changed = True
+        elif new_status == "Canceled":
+            # Cancel the purchase order only when every one of its batches is canceled.
+            remaining_active = db.session.scalar(
+                db.select(func.count(models.ProductionBatch.id)).where(
+                    models.ProductionBatch.purchase_order_id == purchase_order.id,
+                    models.ProductionBatch.id != batch.id,
+                    func.lower(models.ProductionBatch.status) != "canceled",
+                )
+            )
+            if remaining_active == 0:
+                purchase_order_old_values = snapshot_record(purchase_order)
+                purchase_order.status = "Canceled"
+                purchase_order.updated_at = db.func.current_timestamp()
+                purchase_order_changed = True
+            # else: other batches are still active, retain the purchase order status.
+
+    try:
+        db.session.flush()
+
+        db.session.refresh(batch)
+        write_audit_log(
+            db=db,
+            record=batch,
+            action="UPDATE",
+            old_values=batch_old_values,
+            new_values=snapshot_record(batch),
+            change_summary=f"Production batch {batch.code} status changed to {new_status}",
+        )
+
+        if purchase_order_changed and purchase_order is not None:
+            db.session.refresh(purchase_order)
+            write_audit_log(
+                db=db,
+                record=purchase_order,
+                action="UPDATE",
+                old_values=purchase_order_old_values,
+                new_values=snapshot_record(purchase_order),
+                change_summary=(
+                    f"Purchase order {purchase_order.po_number or purchase_order.id} "
+                    f"status changed to {purchase_order.status}"
+                ),
+            )
+
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Failed to change production batch %s status", batch_id)
+        return jsonify(error="Could not change the batch status."), 500
+
+    return jsonify(
+        success=True,
+        batch_id=batch.id,
+        batch_status=batch.status,
+        purchase_order_status=purchase_order.status if purchase_order else None,
     )

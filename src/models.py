@@ -549,7 +549,6 @@ class ProductionBatch(db.Model):
     brand = db.Column(db.String(50), nullable=False)
     item_code = db.Column(db.String(50), nullable=False)
     style_name = db.Column(db.String(100), nullable=False)
-    quantity = db.Column(db.Integer, nullable=False)
     image = db.Column(db.String(255))
 
     status = db.Column(
@@ -671,7 +670,7 @@ class ProductionBatchQC(db.Model):
     type = db.Column(db.String(20), nullable=False)
     color = db.Column(db.String(50), nullable=False)
     size = db.Column(db.String(20), nullable=False)
-    qty = db.Column(db.Integer, nullable=False)
+    quantity = db.Column(db.Integer, nullable=False)
 
     created_at = db.Column(
         db.DateTime(timezone=False),
@@ -684,6 +683,8 @@ class ProductionBatchQC(db.Model):
         nullable=False,
         server_default=db.func.current_timestamp(),
     )
+
+    void_reason = db.Column(db.Text)
 
     def __repr__(self):
         return f"<ProductionBatchQC {self.code}>"

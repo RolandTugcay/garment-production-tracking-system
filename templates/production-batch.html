@@ -96,23 +96,51 @@
                                         <div class="batch-card-top">
                                             <div class="batch-card-top-cell">
                                                 <span>{{ batch.code }}</span>
-                                                <small>{{ entry.garment_type_code }} / {{ batch.quantity }} pieces</small>
+                                                <small>{{ entry.garment_type_code }} • {{ entry.batch_qty }} units</small>
                                             </div>
                                             <div>
-                                                {% if batch.status == 'Planned' %}
-                                                    <span class="badge info">Planned</span>
-                                                {% elif batch.status == 'Sampling' %}
-                                                    <span class="badge yellow">Sampling</span>
-                                                {% elif batch.status == 'In-production' %}
-                                                    <span class="badge green">In-production</span>
-                                                {% elif batch.status == 'Partially Completed' %}
-                                                    <span class="badge blue">Partially Completed</span>
-                                                {% elif batch.status == 'Completed' %}
-                                                    <span class="badge green">Completed</span>
-                                                {% elif batch.status == 'Canceled' %}
-                                                    <span class="badge red">Canceled</span>
+                                                {% if current_user.role == 'Manager' %}
+                                                    <a href="#"
+                                                        title="Change status {{ batch.code }}"
+                                                        aria-label="Change status {{ batch.code }}"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#modal-production-batch-change-status"
+                                                        data-batch-id="{{ batch.id }}"
+                                                        data-batch-code="{{ batch.code }}"
+                                                        data-batch-status="{{ batch.status }}"
+                                                    >
+                                                    {% if batch.status == 'Planned' %}
+                                                        <span class="badge info">Planned</span>
+                                                    {% elif batch.status == 'Sampling' %}
+                                                        <span class="badge yellow">Sampling</span>
+                                                    {% elif batch.status == 'In-production' %}
+                                                        <span class="badge green">In-production</span>
+                                                    {% elif batch.status == 'Partially Completed' %}
+                                                        <span class="badge blue">Partially Completed</span>
+                                                    {% elif batch.status == 'Completed' %}
+                                                        <span class="badge green">Completed</span>
+                                                    {% elif batch.status == 'Canceled' %}
+                                                        <span class="badge red">Canceled</span>
+                                                    {% else %}
+                                                        <span class="badge gray">{{ batch.status }}</span>
+                                                    {% endif %}
+                                                    </a>
                                                 {% else %}
-                                                    <span class="badge gray">{{ batch.status }}</span>
+                                                    {% if batch.status == 'Planned' %}
+                                                        <span class="badge info">Planned</span>
+                                                    {% elif batch.status == 'Sampling' %}
+                                                        <span class="badge yellow">Sampling</span>
+                                                    {% elif batch.status == 'In-production' %}
+                                                        <span class="badge green">In-production</span>
+                                                    {% elif batch.status == 'Partially Completed' %}
+                                                        <span class="badge blue">Partially Completed</span>
+                                                    {% elif batch.status == 'Completed' %}
+                                                        <span class="badge green">Completed</span>
+                                                    {% elif batch.status == 'Canceled' %}
+                                                        <span class="badge red">Canceled</span>
+                                                    {% else %}
+                                                        <span class="badge gray">{{ batch.status }}</span>
+                                                    {% endif %}
                                                 {% endif %}
                                             </div>
                                         </div>
@@ -146,7 +174,7 @@
                                     </div>
                                 </div>
                                 <div class="batch-progress">
-                                    <div class="progress"
+                                    <div class="progress progress-sm"
                                         role="progressbar"
                                         aria-label="Production progress"
                                         aria-valuenow="25"
@@ -164,16 +192,21 @@
                                 <div class="batch-actions">
                                     <button type="button"
                                         class="btn btn-outline-secondary mb-2"
-                                        title="Manage Details"
+                                        aria-label="View details for {{ batch.code }}"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#modal-production-batch-details"
+                                        data-batch-id="{{ batch.id }}"
+                                        data-batch-code="{{ batch.code }}"
+                                        data-batch-details-url="{{ url_for('production_batch.production_batch_details', batch_id=batch.id) }}"
                                     ><i class="bi bi-list"></i> Details</button>
-                                    <button type="button"
+                                    <a href="{{ url_for('production_batch_qc.list_production_batch_qc', production_batch_id=batch.id, production_batch_code=batch.code) }}"
                                         class="btn btn-outline-secondary mb-2"
-                                        title="Manager Inspections"
-                                    ><i class="bi bi-search"></i> Inspections</button>
-                                    <button type="button"
+                                        aria-label="Manger Inspections for {{ batch.code }}"
+                                    ><i class="bi bi-search"></i> Inspections</a>
+                                    <a href=""
                                         class="btn btn-outline-secondary mb-2"
-                                        title="Manage Deliveries"
-                                    ><i class="bi bi-truck"></i> Deliveries</button>
+                                        aria-label="Manage Deliveries for {{ batch.code }}"
+                                    ><i class="bi bi-truck"></i> Deliveries</a>
                                 </div>
                             </div>
                         </div>
@@ -203,7 +236,7 @@
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <div class="modal-header">
                                         <h5 class="modal-title fs-6" id="modal-create-production-batch-label">
-                                            Create productions batch
+                                            Create batch
                                         </h5>
                                         <button type="button"
                                                 class="btn-close"
@@ -238,17 +271,19 @@
                                                 <tbody class="fs-7">
                                                     {% if create_batch_items %}
                                                     {% for item in create_batch_items %}
-                                                    <tr class="align-middle">
+                                                    <tr class="align-middle"
+                                                        data-po-checkbox-group="{{ item.purchase_order_id }}">
                                                         <td>
-                                                            <input type="checkbox" 
-                                                                class="form-check-input" 
+                                                            <input type="checkbox"
+                                                                class="form-check-input create-batch-checkbox"
                                                                 id="create-batch-row-{{ item.row_num }}"
+                                                                data-po-id="{{ item.purchase_order_id }}"
                                                                 unchecked
                                                             >
-                                                            <input type="hidden" 
+                                                            <input type="hidden"
                                                                 name="purchase_order_id"
                                                                 value="{{ item.purchase_order_id }}">
-                                                            <input type="hidden" 
+                                                            <input type="hidden"
                                                                 name="garment_type_id"
                                                                 value="{{ item.garment_type_id }}">
                                                         </td>
@@ -265,7 +300,7 @@
                                                     {% else %}
                                                     <tr>
                                                         <td colspan="9"  class="text-center fs-7">
-                                                            No batch to create. Create purchase order and purchase order items first.
+                                                            No batch to create. Create purchase order first.
                                                         </td>
                                                     </tr>
                                                     {% endif %}
@@ -284,6 +319,112 @@
                         </div>
                     </div>
                     <!--end::Create Batch Modal-->
+
+                    <!--start::Production Batch Details Modal-->
+                    <div class="modal fade " 
+                        id="modal-production-batch-details" tabindex="-1" 
+                        aria-labelledby="modal-production-batch-details-label" 
+                        style="display: none;" 
+                        aria-hidden="true">
+                        <div class="modal-dialog modal-lg">
+                            <div class="modal-content">
+                                <div class="modal-header">
+                                    <h5 class="modal-title fs-6" id="modal-production-batch-details-label">
+                                        Batch details<span id="modal-production-batch-details-code"></span>
+                                    </h5>
+                                    <button type="button"
+                                            class="btn-close"
+                                            data-bs-dismiss="modal"
+                                            aria-label="Close">
+                                    </button>
+                                </div>
+                                <div class="modal-body">
+                                    <div class="fs-7">
+                                        
+                                    </div>
+                                    <div class="modal-body-row">
+                                        <table class="table table-sm table-bordered table-striped"
+                                            role="table"
+                                            id="production-batch-items"
+                                            name="production_batch_items">
+                                            <thead class="fs-7">
+                                                <tr>
+                                                    <th scope="col">Color</th>
+                                                    <th scope="col">Size</th>
+                                                    <th scope="col" class="text-center">Total Qty</th>
+                                                    <th scope="col" class="text-center">Assembled</th>
+                                                    <th scope="col" class="text-center">Passed</th>
+                                                    <th scope="col" class="text-center">Rejected</th>
+                                                    <th scope="col">Unit Price</th>
+                                                    <th scope="col">Progress</th>
+                                                    <th scope="col" class="text-center">%</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="fs-7" id="production-batch-details-body">
+                                                <tr>
+                                                    <td colspan="9" class="text-center fs-7">
+                                                        No items found.
+                                                    </td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                                        Close
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <!--end::Production Batch Details Modal-->
+
+                    <!--start::Production Batch Change Status Modal-->
+                    <div class="modal fade " 
+                        id="modal-production-batch-change-status" tabindex="-1" 
+                        aria-labelledby="modal-production-batch-change-status-label" 
+                        style="display: none;" 
+                        aria-hidden="true">
+                        <div class="modal-dialog modal-xs">
+                            <div class="modal-content">
+                                <form id="production-batch-change-status"
+                                    action=""
+                                    method="post"
+                                    data-batch-id="">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title fs-6" id="modal-production-batch-change-status-label">
+                                            Batch change status<span id="modal-production-batch-change-status-code"></span>
+                                        </h5>
+                                        <button type="button"
+                                                class="btn-close"
+                                                data-bs-dismiss="modal"
+                                                aria-label="Close">
+                                        </button>
+                                    </div>
+                                    <div class="modal-body fs-7">
+                                        <div class="mb-3">
+                                            <label class="form-label" for="batch-new-status">Select Status</label>
+                                            <select class="form-select fs-7 badge gray" id="batch-new-status" name="batch_new_status">
+                                                <option class="badge gray" value="" selected>-- no selected --</option>
+                                                <option class="badge green" value="In-production">In-production</option>
+                                                <option class="badge red" value="Canceled">Canceled</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                                            Cancel
+                                        </button>
+                                        <button type="submit" class="btn btn-primary">Change</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    <!--end::Production Batch Change Status Modal-->
+
                 </div>
                 <!--end::Container-->
 

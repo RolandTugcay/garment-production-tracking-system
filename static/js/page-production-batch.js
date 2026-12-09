@@ -110,6 +110,18 @@ document.addEventListener("DOMContentLoaded", () => {
             event.preventDefault();
             bulkInsert();
         });
+
+        // Batches from the same purchase order are created together: checking
+        // one checkbox checks (or unchecks) every row with the same PO id.
+        form.querySelectorAll(".create-batch-checkbox").forEach((checkbox) => {
+            checkbox.addEventListener("change", () => {
+                const poId = checkbox.dataset.poId;
+                if (!poId) return;
+                form.querySelectorAll(`.create-batch-checkbox[data-po-id="${poId}"]`).forEach((sibling) => {
+                    sibling.checked = checkbox.checked;
+                });
+            });
+        });
     }
 
     // Pencil button on each batch card opens a local file picker and
@@ -159,5 +171,177 @@ document.addEventListener("DOMContentLoaded", () => {
                 fileInput.value = "";
             }
         });
+    });
+
+    // Details button on each batch card opens the details modal, fetches the
+    // batch's size/color/quantity breakdown, and fills the modal's table.
+    const detailsModal = document.getElementById("modal-production-batch-details");
+    const detailsModalInstance = detailsModal && window.bootstrap ? bootstrap.Modal.getOrCreateInstance(detailsModal) : null;
+    const detailsCodeLabel = document.getElementById("modal-production-batch-details-code");
+    const detailsTableBody = document.getElementById("production-batch-details-body");
+
+    const escapeHtml = (value) => {
+        const div = document.createElement("div");
+        div.textContent = value;
+        return div.innerHTML;
+    };
+
+    document.querySelectorAll(".batch-actions button[data-batch-details-url]").forEach((detailsButton) => {
+        detailsButton.addEventListener("click", async () => {
+            if (!detailsModalInstance || !detailsTableBody) {
+                return;
+            }
+
+            detailsCodeLabel.textContent = detailsButton.dataset.batchCode
+                ? ` — ${detailsButton.dataset.batchCode}`
+                : "";
+            detailsTableBody.innerHTML = '<tr><td colspan="4" class="text-center fs-7">Loading…</td></tr>';
+            detailsModalInstance.show();
+
+            try {
+                const response = await fetch(detailsButton.dataset.batchDetailsUrl, {
+                    credentials: "same-origin",
+                });
+                const result = await response.json().catch(() => ({}));
+
+                if (!response.ok) {
+                    throw new Error(result.error || "Could not load the batch details.");
+                }
+
+                if (!result.items.length) {
+                    detailsTableBody.innerHTML =
+                        '<tr><td colspan="4" class="text-center fs-7">No items found.</td></tr>';
+                    return;
+                }
+
+                detailsTableBody.innerHTML = result.items.map((item) => `
+                    <tr class="align-middle">
+                        <td>${escapeHtml(item.color)}</td>
+                        <td>${escapeHtml(item.size)}</td>
+                        <td class="text-center">${escapeHtml(String(item.quantity))}</td>
+                        <td class="text-center">0</td>
+                        <td class="text-center">0</td>
+                        <td class="text-center">0</td>
+                        <td>₱${escapeHtml(item.unit_price)}</td>
+                        <td>
+                            <div class="progress progress-xs progress-striped active">
+                              <div class="progress-bar text-bg-success" style="width: 55%"></div>
+                            </div>
+                        </td>
+                        <td class="text-center"><span class="badge green">55%</span></td>
+                    </tr>
+                `).join("");
+            } catch (error) {
+                detailsTableBody.innerHTML =
+                    '<tr><td colspan="4" class="text-center fs-7 text-danger">Could not load the batch details.</td></tr>';
+                window.alert(error.message || "Could not load the batch details.");
+            }
+        });
+    });
+
+    // Change-status modal: show the batch code in the header and restyle the
+    // select to match the chosen status (In-production = green, Canceled = red,
+    // no selection = gray).
+    const changeStatusModal = document.getElementById("modal-production-batch-change-status");
+    const changeStatusForm = document.getElementById("production-batch-change-status");
+    const changeStatusLabel = document.getElementById("modal-production-batch-change-status-code");
+    const changeStatusSelect = document.getElementById("batch-new-status");
+    const changeStatusModalInstance = changeStatusModal && window.bootstrap
+        ? bootstrap.Modal.getOrCreateInstance(changeStatusModal)
+        : null;
+
+    const STATUS_BADGE_CLASSES = ["badge", "green", "red", "gray"];
+
+    const applyStatusBadge = () => {
+        if (!changeStatusSelect) return;
+        const value = changeStatusSelect.value;
+        changeStatusSelect.classList.remove(...STATUS_BADGE_CLASSES);
+        if (value === "In-production") {
+            changeStatusSelect.classList.add("badge", "green");
+        } else if (value === "Canceled") {
+            changeStatusSelect.classList.add("badge", "red");
+        } else {
+            changeStatusSelect.classList.add("badge", "gray");
+        }
+    };
+
+    document.querySelectorAll("a[data-bs-target='#modal-production-batch-change-status']").forEach((anchor) => {
+        anchor.addEventListener("click", () => {
+            if (!changeStatusForm) return;
+            changeStatusForm.dataset.batchId = anchor.dataset.batchId || "";
+            if (changeStatusLabel) {
+                changeStatusLabel.textContent = anchor.dataset.batchCode
+                    ? ` — ${anchor.dataset.batchCode}`
+                    : "";
+            }
+            if (changeStatusSelect) {
+                // Only the transition away from the current status is offered:
+                // In-production batches can only move to Canceled, and Canceled
+                // batches can only move back to In-production.
+                const inProductionOption = changeStatusSelect.querySelector('option[value="In-production"]');
+                const canceledOption = changeStatusSelect.querySelector('option[value="Canceled"]');
+                const currentStatus = anchor.dataset.batchStatus || "";
+                if (inProductionOption) {
+                    inProductionOption.hidden = currentStatus === "In-production";
+                }
+                if (canceledOption) {
+                    canceledOption.hidden = currentStatus === "Canceled";
+                }
+                changeStatusSelect.value = "";
+            }
+            applyStatusBadge();
+        });
+    });
+
+    changeStatusSelect?.addEventListener("change", applyStatusBadge);
+
+    changeStatusForm?.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        const batchId = changeStatusForm.dataset.batchId;
+        const status = changeStatusSelect?.value || "";
+        if (!batchId || !status) {
+            window.alert("Select a status to change to.");
+            return;
+        }
+
+        // Ask before committing the change.
+        const batchCode = changeStatusLabel?.textContent.replace(/^ — /, "") || `#${batchId}`;
+        const confirmed = window.confirm(
+            `Change the status of production batch ${batchCode} to "${status}"?`
+            + (status === "Canceled"
+                ? "\nIf this is the batch's purchase order's last active batch, the purchase order will also be canceled."
+                : "")
+        );
+        if (!confirmed) return;
+
+        const token = changeStatusForm.querySelector('input[name="csrf_token"]')?.value || "";
+        const submitButton = changeStatusForm.querySelector('button[type="submit"]');
+        submitButton && (submitButton.disabled = true);
+
+        try {
+            const response = await fetch(`/production_batch/${batchId}/status`, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "X-CSRFToken": token,
+                },
+                body: new URLSearchParams({ batch_new_status: status }),
+            });
+            const result = await response.json().catch(() => ({}));
+
+            if (!response.ok) {
+                throw new Error(result.error || "Could not change the batch status.");
+            }
+
+            changeStatusModalInstance?.hide();
+            // Reload so the flash message and updated badges appear.
+            window.location.reload();
+        } catch (error) {
+            window.alert(error.message || "Could not change the batch status.");
+        } finally {
+            submitButton && (submitButton.disabled = false);
+        }
     });
 });

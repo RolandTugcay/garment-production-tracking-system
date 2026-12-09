@@ -21,3 +21,4 @@ storage/attachments/
 # Temporary files
 
 tmp/
+output/

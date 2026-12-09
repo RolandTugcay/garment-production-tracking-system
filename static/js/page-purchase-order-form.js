@@ -121,13 +121,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const cancelPoButton = document.getElementById("btn-cancel-po");
 
     // Status-driven permissions, mirroring the server-side rules:
-    // full edit: Drafted/Received; partial (notes + attachments only): Planned/Sampling/In-production;
+    // full edit: Drafted/Received/Planned/Sampling; partial (notes + attachments only): In-production;
     // locked: Canceled/Partially Completed/Completed.
     const PO_STATUS_PERMISSIONS = {
         "drafted": { header: true, notes: true, attachments: true, items: true, cancel: true, save: true },
         "received": { header: true, notes: true, attachments: true, items: true, cancel: true, save: true },
-        "planned": { header: false, notes: true, attachments: true, items: false, cancel: true, save: true },
-        "sampling": { header: false, notes: true, attachments: true, items: false, cancel: true, save: true },
+        "planned": { header: true, notes: true, attachments: true, items: true, cancel: true, save: true },
+        "sampling": { header: true, notes: true, attachments: true, items: true, cancel: true, save: true },
         "in-production": { header: false, notes: true, attachments: true, items: false, cancel: true, save: true },
         "canceled": { header: false, notes: false, attachments: false, items: false, cancel: false, save: false },
         "partially completed": { header: false, notes: false, attachments: false, items: false, cancel: false, save: false },

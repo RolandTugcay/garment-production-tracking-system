@@ -36,7 +36,7 @@ app.register_blueprint(routes.garment_jobs_bp)
 app.register_blueprint(routes.purchase_orders_bp)
 app.register_blueprint(routes.purchase_order_form_bp)
 app.register_blueprint(routes.production_batch_bp)
-
+app.register_blueprint(routes.production_batch_qc_bp)
 
 #=========================== LOGIN ===========================
 @login_manager.user_loader

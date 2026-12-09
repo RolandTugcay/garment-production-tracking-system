@@ -65,13 +65,13 @@
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input type="hidden" id="new-purchase-order-items" name="new_purchase_order_items" value="[]">
                                 {# Status-driven permissions:
-                                   full_edit: header, attachments, line items, cancel
-                                   partial:   attachments and cancel only; header and line items locked
+                                   full_edit: header, attachments, line items, cancel (Drafted, Received, Planned, Sampling)
+                                   partial:   attachments, notes, and cancel only (In-production)
                                    locked:    everything read-only, save and cancel disabled #}
                                 {% set po_status_normalized = purchase_order.status|trim|lower %}
-                                {% set po_header_editable = po_status_normalized in ('drafted', 'received') %}
+                                {% set po_header_editable = po_status_normalized in ('drafted', 'received', 'planned', 'sampling') %}
                                 {% set po_attachments_editable = po_status_normalized in ('drafted', 'received', 'planned', 'sampling', 'in-production') %}
-                                {% set po_items_editable = po_status_normalized in ('drafted', 'received') %}
+                                {% set po_items_editable = po_status_normalized in ('drafted', 'received', 'planned', 'sampling') %}
                                 {% set po_locked = po_status_normalized in ('canceled', 'partially completed', 'completed') %}
                                 <!--begin::Card Header-->
                                 <div class="form-header">

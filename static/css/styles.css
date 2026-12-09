@@ -509,7 +509,7 @@ th.sort-desc .bi-chevron-down {
 }
 
 .batch-progress {
-    margin: 12px 0;
+    
     padding-top: 0.5rem;
     padding-right: 0.5rem;
     padding-left: 0.5rem;
@@ -545,6 +545,7 @@ th.sort-desc .bi-chevron-down {
     grid-template-columns: 1fr 1fr 1fr;
     flex-direction: column;
     gap: 7px;
+    padding-top: 0.5rem;
     padding-right: 0.5rem;
     padding-left: 0.5rem;
 }
