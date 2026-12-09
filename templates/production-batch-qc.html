@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en" data-lte-primary="sky">
+  
+    <!--begin::Head-->
+    {% include 'head.html' %}
+    <!--end::Head-->
+    
+    <!--begin::Body-->
+    <body class="layout-fixed sidebar-expand-lg bg-body-tertiary">
+        <!--begin::App Wrapper-->
+        <div class="app-wrapper">
+            <nav class="app-header navbar navbar-expand bg-body">
+                <div class="container-fluid">
+                    <ul class="navbar-nav">
+                        <li class="nav-item">
+                            <a class="nav-link" data-lte-toggle="sidebar" href="#" role="button" aria-label="Toggle sidebar">
+                                <i class="bi bi-list"></i>
+                            </a>
+                        </li>
+                        <li class="nav-item d-none d-md-block">
+                            <ol class="breadcrumb float-sm-end" style="margin-top: 7px;">
+                                <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}">Home</a></li>
+                                <li class="breadcrumb-item"><a href="{{ url_for('production_batch.list_production_batch') }}">Production</a></li>
+                                <li class="breadcrumb-item active" aria-current="page">Batch Inspections</li>
+                            </ol>
+                        </li>
+                    </ul>
+                    {% include 'end-navbar-links.html' %}
+                </div>
+            </nav>
+
+            {% include 'sidebar.html' %}
+            
+            <!--begin::App Main-->
+            <main class="app-main">
+            <div style="margin-top: 10px;"></div>
+            <!--begin::App Content-->
+            <div class="app-content">
+                <!--begin::Container-->
+                <div class="container-fluid">
+                    
+                    <div class="card">
+                        <div class="card-header d-flex align-items-center">
+                            <div class="card-header-title-item d-flex align-items-center">
+                                <button type="button"
+                                    class="btn btn-sm btn-outline-secondary me-2">
+                                <i class="bi bi-chevron-double-left"></i>
+                                </button>
+                                <span class="fs-7">{{ request.args.get('production_batch_code') }}</span>
+                            </div>
+                            <div class="card-toolbar d-flex align-items-center ms-auto" style="gap: 0.5rem;">
+                                <div class="card-header-export">
+                                    <button id="export-csv" type="button"
+                                        class="btn btn-sm btn-outline-secondary">
+                                        <i class="bi bi-filetype-csv me-1" aria-hidden="true"></i>
+                                        Export CSV
+                                    </button>
+                                </div>
+                                <div class="card-header-search">
+                                    <div class="input-group input-group-sm" style="width: 15rem">
+                                        <span class="input-group-text">
+                                            <i class="bi bi-search" aria-hidden="true"></i>
+                                        </span>
+                                        <input
+                                            id="table-filter"
+                                            type="search"
+                                            class="form-control"
+                                            placeholder="Filter rows…"
+                                            aria-label="Filter rows"
+                                        >
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="fs-7" id="example-table"></div>
+                        </div>
+                    </div>
+
+                </div>
+                <!--end::Container-->
+            </div>
+            <!--end::App Content-->
+
+            </main>
+            <!--end::App Main-->
+
+            <!--begin::Footer-->
+            {% include 'footer.html' %}
+            <!--end::Footer-->
+
+        </div>
+        <!--end::App Wrapper-->
+
+        <!--begin:: toast message-->
+        {% include 'toast-message.html' %}
+        <!--end:: toast message-->
+
+        <!--begin::Script-->
+        {% include 'script.html' %}
+        <!--end::Script-->
+
+        <script>
+
+            var tabledata = [
+                {id:1, name:"Oli Bob", progress:12, gender:"male", rating:1, col:"red", dob:"19/02/1984", car:1},
+                {id:2, name:"Mary May", progress:1, gender:"female", rating:2, col:"blue", dob:"14/05/1982", car:true},
+                {id:3, name:"Christine Lobowski", progress:42, gender:"female", rating:0, col:"green", dob:"22/05/1982", car:"true"},
+                {id:4, name:"Brendon Philips", progress:100, gender:"male", rating:1, col:"orange", dob:"01/08/1980"},
+                {id:5, name:"Margret Marmajuke", progress:16, gender:"female", rating:5, col:"yellow", dob:"31/01/1999"},
+                {id:6, name:"Frank Harbours", progress:38, gender:"male", rating:4, col:"red", dob:"12/05/1966", car:1},
+            ];
+
+            //initialize table
+            var table = new Tabulator("#example-table", {
+                data:tabledata, //assign data to table
+                autoColumns:true, //create columns from data field names
+            });
+
+            var table = new Tabulator("#example-table", {
+                data:tabledata,           //load row data from array
+                layout:"fitColumns",      //fit columns to width of table
+                responsiveLayout:"hide",  //hide columns that don't fit on the table
+                addRowPos:"top",          //when adding a new row, add it to the top of the table
+                history:false,             //allow undo and redo actions on the table
+                pagination:"local",       //paginate the data
+                paginationSize:7,         //allow 7 rows per page of data
+                paginationCounter:"rows", //display count of paginated rows in footer
+                movableColumns:true,      //allow column order to be changed
+                initialSort:[             //set the initial sort order of the data
+                    {column:"name", dir:"asc"},
+                ],
+                columnDefaults:{
+                    tooltip:true,         //show tool tips on cells
+                },
+                columns:[                 //define the table columns
+                    {title:"Name", field:"name", editor:"input"},
+                    {title:"Task Progress", field:"progress", hozAlign:"left", formatter:"progress", editor:true},
+                    {title:"Gender", field:"gender", width:95, editor:"list", editorParams:{values:["male", "female"]}},
+                    {title:"Rating", field:"rating", formatter:"star", hozAlign:"center", width:100, editor:true},
+                    {title:"Color", field:"col", width:130, editor:"input"},
+                    {title:"Date Of Birth", field:"dob", width:130, sorter:"date", hozAlign:"center"},
+                    {title:"Driver", field:"car", width:90,  hozAlign:"center", formatter:"tickCross", sorter:"boolean", editor:true},
+                ],
+            });
+
+        </script>
+
+    </body>
+    <!--end::Body-->
+</html>
