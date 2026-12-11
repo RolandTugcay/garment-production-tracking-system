@@ -321,7 +321,7 @@ class GarmentType(db.Model):
 
 #===================== GARMENT JOB TEMPLATES =====================
 class GarmentJob(db.Model):
-    __tablename__ = "garment_job_templates"
+    __tablename__ = "garment_jobs"
 
     __table_args__ = (
         UniqueConstraint(
@@ -591,18 +591,18 @@ class ProductionBatchQC(db.Model):
         db.Integer,
         db.ForeignKey(
             "public.production_batch.id",
-            name="fk_production_batch_purchase_order",
+            name="fk_production_batch_qc_production_batch",
             onupdate="NO ACTION",
             ondelete="NO ACTION",
         ),
         nullable=False,
     )
 
-    created_by_user_id = db.Column(
+    inspected_by_user_id = db.Column(
         db.Integer,
         db.ForeignKey(
             "public.users.id",
-            name="fk_production_batch_created_by",
+            name="fk_production_batch_qc_inspected_by",
             onupdate="NO ACTION",
             ondelete="NO ACTION",
         ),
@@ -613,18 +613,7 @@ class ProductionBatchQC(db.Model):
         db.Integer,
         db.ForeignKey(
             "public.users.id",
-            name="fk_production_batch_voided_by",
-            onupdate="NO ACTION",
-            ondelete="NO ACTION",
-        ),
-        nullable=False,
-    )
-
-    worker_id = db.Column(
-        db.Integer,
-        db.ForeignKey(
-            "public.workers.id",
-            name="fk_production_batch_qc_worker",
+            name="fk_production_batch_qc_voided_by",
             onupdate="NO ACTION",
             ondelete="NO ACTION",
         ),
@@ -635,7 +624,7 @@ class ProductionBatchQC(db.Model):
         db.Integer,
         db.ForeignKey(
             "public.purchase_order_items.id",
-            name="fk_production_batch_item_id",
+            name="fk_production_batch_qc_purchase_order_item",
             onupdate="NO ACTION",
             ondelete="NO ACTION",
         ),
@@ -646,7 +635,7 @@ class ProductionBatchQC(db.Model):
         db.Integer,
         db.ForeignKey(
             "public.production_batch_qc.id",
-            name="fk_production_batch_reinspection_qc_id",
+            name="fk_production_batch_qc_reinspection_qc_id",
             onupdate="NO ACTION",
             ondelete="NO ACTION",
         ),
@@ -655,22 +644,106 @@ class ProductionBatchQC(db.Model):
 
     code = db.Column(db.String(50), nullable=False)
 
-    location = db.Column(
+    stage = db.Column(
         db.String(20),
         nullable=False,
         server_default="Internal",
     )
 
-    stage = db.Column(
-        db.String(20),
+    type = db.Column(db.String(20), nullable=False, server_default="Initial",)
+    quantity = db.Column(db.Integer, nullable=False)
+    notes = db.Column(db.String(255))
+
+    inspected_at = db.Column(
+        db.DateTime(timezone=False),
         nullable=False,
-        server_default="Initial",
+        server_default=db.func.current_timestamp(),
     )
 
-    type = db.Column(db.String(20), nullable=False)
-    color = db.Column(db.String(50), nullable=False)
-    size = db.Column(db.String(20), nullable=False)
+    voided_at = db.Column(
+        db.DateTime(timezone=False),
+        nullable=False,
+        server_default=db.func.current_timestamp(),
+    )
+
+    void_reason = db.Column(db.Text)
+
+    def __repr__(self):
+        return f"<ProductionBatchQC {self.code}>"
+
+
+#===================== PRODUCTION BATCH QC REJECTIONS =====================
+class ProductionBatchQCRejections(db.Model):
+    __tablename__ = "production_batch_qc_rejections"
+    __table_args__ = (
+        UniqueConstraint("code", name="production_batch_qc_rejections_code_key"),
+        {"schema": "public"},
+    )
+
+    id = db.Column(
+        db.Integer,
+        Identity(always=False),
+        primary_key=True,
+    )
+
+    production_batch_qc_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.production_batch_qc.id",
+            name="fk_production_batch_qc_rejections_qc_id",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    created_by_user_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.users.id",
+            name="fk_production_batch_rejections_created_by",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    voided_by_user_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.users.id",
+            name="fk_production_batch_rejections_voided_by",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    worker_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.workers.id",
+            name="fk_production_batch_qc_rejections_worker",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    garment_job_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.garment_jobs.id",
+            name="fk_production_batch_rejections_garment_job_id",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    code = db.Column(db.String(50), nullable=False)
     quantity = db.Column(db.Integer, nullable=False)
+    notes = db.Column(db.String(255))
 
     created_at = db.Column(
         db.DateTime(timezone=False),
@@ -687,4 +760,4 @@ class ProductionBatchQC(db.Model):
     void_reason = db.Column(db.Text)
 
     def __repr__(self):
-        return f"<ProductionBatchQC {self.code}>"
+        return f"<ProductionBatchQCRejections {self.code}>"

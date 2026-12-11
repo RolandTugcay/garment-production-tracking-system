@@ -240,8 +240,8 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     // Change-status modal: show the batch code in the header and restyle the
-    // select to match the chosen status (In-production = green, Canceled = red,
-    // no selection = gray).
+    // select to match the chosen status (In-production = border-success bg-success-subtle, Canceled = border-danger bg-danger-subtle,
+    // no selection = border-secondary bg-secondary-subtle).
     const changeStatusModal = document.getElementById("modal-production-batch-change-status");
     const changeStatusForm = document.getElementById("production-batch-change-status");
     const changeStatusLabel = document.getElementById("modal-production-batch-change-status-code");
@@ -250,19 +250,20 @@ document.addEventListener("DOMContentLoaded", () => {
         ? bootstrap.Modal.getOrCreateInstance(changeStatusModal)
         : null;
 
-    const STATUS_BADGE_CLASSES = ["badge", "green", "red", "gray"];
+    const STATUS_BADGE_CLASSES = {
+        "In-production": ["border-success", "bg-success-subtle"],
+        "Canceled": ["border-danger", "bg-danger-subtle"],
+        "": ["border-secondary", "bg-secondary-subtle"],
+    };
+    const ALL_STATUS_BADGE_CLASSES = [...new Set(Object.values(STATUS_BADGE_CLASSES).flat())];
 
     const applyStatusBadge = () => {
         if (!changeStatusSelect) return;
         const value = changeStatusSelect.value;
-        changeStatusSelect.classList.remove(...STATUS_BADGE_CLASSES);
-        if (value === "In-production") {
-            changeStatusSelect.classList.add("badge", "green");
-        } else if (value === "Canceled") {
-            changeStatusSelect.classList.add("badge", "red");
-        } else {
-            changeStatusSelect.classList.add("badge", "gray");
-        }
+        changeStatusSelect.classList.remove(...ALL_STATUS_BADGE_CLASSES);
+        (STATUS_BADGE_CLASSES[value] || STATUS_BADGE_CLASSES[""]).forEach((className) => {
+            changeStatusSelect.classList.add(className);
+        });
     };
 
     document.querySelectorAll("a[data-bs-target='#modal-production-batch-change-status']").forEach((anchor) => {

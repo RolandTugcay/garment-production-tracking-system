@@ -569,3 +569,79 @@ th.sort-desc .bi-chevron-down {
     border-color: var(--bs-primary);
     background: transparent;
 }
+
+/* batch inspections */
+
+.inspec-image-frame{
+    position: relative;
+    display: inline-block;
+    /* Shrink with the column on small screens, capped at 250px.
+       (A fixed width here would give the grid item a 250px minimum
+       and stop the column from shrinking.) */
+    width: 100%;
+    max-width: 100px;
+    aspect-ratio: 1 / 1;
+    border: 1px solid var(--border);
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.inspect-meta{
+    margin-left: 0.5rem;
+}
+
+.inspect-meta td{
+    padding-left: 0.5rem;
+}
+
+.inspect-meta small
+{   
+    font-size: 14px;
+    color: var(--muted-alt);
+}
+
+.inspect-meta strong{
+    font-weight: bolder;
+    font-size: 14px;
+}
+
+.card-form{
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 1fr 1fr 1fr 0.4fr 0.5fr;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    margin-left: 1rem;
+    margin-right: 1rem;
+    padding: 0.5rem;
+    font-size: 14px;
+}
+
+.card-form-actions{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem;
+    padding-top: 1.75rem;
+}
+
+.card-tools{
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    width: 30rem;
+}
+
+.card-new-inspect{
+    display: flex;
+    justify-content: flex-end;
+    width: 100%;
+}
+
+.card-export-search{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+    gap: 0.5rem;
+    align-items: baseline;
+    justify-content: flex-end;
+    margin-top: 3rem;
+}

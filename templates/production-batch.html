@@ -199,14 +199,27 @@
                                         data-batch-code="{{ batch.code }}"
                                         data-batch-details-url="{{ url_for('production_batch.production_batch_details', batch_id=batch.id) }}"
                                     ><i class="bi bi-list"></i> Details</button>
-                                    <a href="{{ url_for('production_batch_qc.list_production_batch_qc', production_batch_id=batch.id, production_batch_code=batch.code) }}"
-                                        class="btn btn-outline-secondary mb-2"
-                                        aria-label="Manger Inspections for {{ batch.code }}"
-                                    ><i class="bi bi-search"></i> Inspections</a>
-                                    <a href=""
-                                        class="btn btn-outline-secondary mb-2"
-                                        aria-label="Manage Deliveries for {{ batch.code }}"
-                                    ><i class="bi bi-truck"></i> Deliveries</a>
+                                    {% if batch.status == 'Planned' %}
+                                        <button type="button"
+                                            class="btn btn-outline-secondary mb-2"
+                                            disabled
+                                        ><i class="bi bi-search"></i> Inspections
+                                        </button>   
+                                        <button type="button"
+                                            class="btn btn-outline-secondary mb-2"
+                                            disabled
+                                        ><i class="bi bi-truck"></i> Deliveries
+                                        </button>
+                                        {% else %}
+                                        <a href="{{ url_for('production_batch_qc.list_production_batch_qc', production_batch_id=batch.id, batch_qty=entry.batch_qty) }}"
+                                            class="btn btn-outline-secondary mb-2"
+                                            aria-label="Manger Inspections for {{ batch.code }}"
+                                        ><i class="bi bi-search"></i> Inspections</a>
+                                        <a href=""
+                                            class="btn btn-outline-secondary mb-2"
+                                            aria-label="Manage Deliveries for {{ batch.code }}"
+                                        ><i class="bi bi-truck"></i> Deliveries</a>
+                                    {% endif %}
                                 </div>
                             </div>
                         </div>
@@ -351,7 +364,7 @@
                                                 <tr>
                                                     <th scope="col">Color</th>
                                                     <th scope="col">Size</th>
-                                                    <th scope="col" class="text-center">Total Qty</th>
+                                                    <th scope="col" class="text-center">Quantity</th>
                                                     <th scope="col" class="text-center">Assembled</th>
                                                     <th scope="col" class="text-center">Passed</th>
                                                     <th scope="col" class="text-center">Rejected</th>
@@ -406,10 +419,13 @@
                                     <div class="modal-body fs-7">
                                         <div class="mb-3">
                                             <label class="form-label" for="batch-new-status">Select Status</label>
-                                            <select class="form-select fs-7 badge gray" id="batch-new-status" name="batch_new_status">
-                                                <option class="badge gray" value="" selected>-- no selected --</option>
-                                                <option class="badge green" value="In-production">In-production</option>
-                                                <option class="badge red" value="Canceled">Canceled</option>
+                                            <select class="form-select fs-7 border-secondary bg-secondary-subtle" 
+                                                id="batch-new-status" 
+                                                name="batch_new_status"
+                                            >
+                                                <option class="border-secondary bg-secondary-subtle" value="" selected>-- no selected --</option>
+                                                <option class="border-success bg-success-subtle" value="In-production">In-production</option>
+                                                <option class="border-danger bg-danger-subtle" value="Canceled">Canceled</option>
                                             </select>
                                         </div>
                                     </div>

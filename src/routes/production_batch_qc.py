@@ -38,136 +38,125 @@ def serve_image(path):
         conditional=True,
     )
 
-#=========================== PRODUCTION BATCH QC: LIST, SEARCH, FILTER, SORT, PAGINATE ===========================
+def get_production_batch_context(production_batch_id):
+
+    po_created_by_user = aliased(models.User)
+    po_created_by_worker = aliased(models.Worker)
+
+    batch_stmt = db.select(
+            models.ProductionBatch.id,
+            models.ProductionBatch.code,
+            models.ProductionBatch.brand,
+            models.ProductionBatch.item_code,
+            models.ProductionBatch.style_name,
+            models.ProductionBatch.status,
+            models.ProductionBatch.image,
+            models.ProductionBatch.created_at,
+            models.ProductionBatch.updated_at,
+            models.PurchaseOrder.po_number,
+            models.PurchaseOrder.order_date,
+            models.PurchaseOrder.due_date,
+            models.PurchaseOrder.status.label('po_status'),
+            po_created_by_user.username.label('po_created_by_username'),
+            po_created_by_worker.code.label('po_created_by_worker_code'),
+            po_created_by_worker.first_name.label('po_created_by_first_name'),
+            po_created_by_worker.last_name.label('po_created_by_last_name'),
+            models.PurchaseOrder.created_at.label('po_created_at'),
+            models.PurchaseOrder.updated_at.label('po_updated_at'),
+            models.Customer.code.label('customer_code'),
+            models.Customer.name.label('customer_name'),
+            models.GarmentType.code.label('garment_type_code'),
+            models.GarmentType.name.label('garment_type_name'),
+            models.GarmentType.image.label('garment_type_image'),
+            models.User.username,
+            models.Worker.code.label('worker_code'),
+            models.Worker.first_name,
+            models.Worker.last_name
+        ).join(
+            models.PurchaseOrder,
+            models.ProductionBatch.purchase_order_id == models.PurchaseOrder.id
+        ).join(
+            po_created_by_user,
+            models.PurchaseOrder.created_by_user_id == po_created_by_user.id
+        ).outerjoin(
+            po_created_by_worker,
+            po_created_by_user.worker_id == po_created_by_worker.id
+        ).join(
+            models.Customer,
+            models.PurchaseOrder.customer_id == models.Customer.id
+        ).join(
+            models.GarmentType,
+            models.ProductionBatch.garment_type_id == models.GarmentType.id
+        ).join(
+            models.User,
+            models.ProductionBatch.created_by_user_id == models.User.id
+        ).outerjoin(
+            models.Worker,
+            models.User.worker_id == models.Worker.id
+        ).where(
+            models.ProductionBatch.id == production_batch_id
+        )
+
+    batch = db.session.execute(batch_stmt).one_or_none()
+
+    if batch is None:
+        abort(404, description="Production batch not found")
+    
+    return(batch)
+
+
+#=========================== PRODUCTION BATCH QC: LIST (TABULATOR HANDLES FILTER, SORT, PAGINATION CLIENT-SIDE) ===========================
 @production_batch_qc_bp.get("/production_batch/<int:production_batch_id>/inspections")
 @login_required
 def list_production_batch_qc(production_batch_id):
-    # Read and limit the search and filter inputs from the request.
-    search_query = (request.args.get("q", "", type=str) or "").strip()[:100]
-    
-    search_field = (
-        request.args.get("search_field", "all_fields", type=str)
-        or "all_fields"
-    ).strip()
-
-    created_by_worker = aliased(models.Worker)
-
-    worker_fullname = func.concat(
-        models.Worker.first_name, " ", models.Worker.last_name
-    )
-
-    created_by_fullname = func.concat(
-        created_by_worker.first_name, " ", created_by_worker.last_name
-    )
-
-    search_columns = {
-        "code": models.ProductionBatchQC.code,
-        "worker": worker_fullname,
-        "location": models.ProductionBatchQC.location,
-        "stage": models.ProductionBatchQC.stage,
-        "type": models.ProductionBatchQC.type,
-        "color": models.ProductionBatchQC.color,
-        "size": models.ProductionBatchQC.size,
-        "quantity": models.ProductionBatchQC.quantity,
-        "created_by": created_by_fullname,
-        "created_at": cast(models.ProductionBatchQC.created_at, String),
-        "voided_at": cast(models.ProductionBatchQC.voided_at, String),
-    }
-
-    # Fall back to an all-fields search when the requested field is invalid.
-    if search_field != "all_fields" and search_field not in search_columns:
-        search_field = "all_fields"
-
-
-    # Start with the production batch qc and join ProductionBatch, User, Worker, PurchaseOrder, GarmentType, Customer
+    # Fetch all inspections for this batch. Row counts per batch are small,
+    # so filter/sort/pagination are handled client-side by Tabulator.
     inspection_stmt = (
         db.select(
-            models.ProductionBatchQC,
-            models.ProductionBatch,
-            models.User,
-            models.Worker,
+            models.ProductionBatchQC.id,
+            models.ProductionBatchQC.production_batch_id,
+            models.ProductionBatchQC.purchase_order_item_id,
+            models.ProductionBatchQC.inspected_by_user_id,
+            models.ProductionBatchQC.reinspection_qc_id,
+            models.ProductionBatchQC.voided_by_user_id,
+            models.ProductionBatchQC.code,
+            models.ProductionBatchQC.stage,
+            models.ProductionBatchQC.type,
+            models.ProductionBatchQC.quantity,
+            models.ProductionBatchQC.notes,
+            models.ProductionBatchQC.inspected_at,
+            models.ProductionBatchQC.voided_at,
+            models.ProductionBatchQC.void_reason,
+            models.PurchaseOrderItem.color,
+            models.PurchaseOrderItem.size,
+            models.User.username,
+            models.Worker.first_name,
+            models.Worker.last_name,
         ).join(
             models.ProductionBatch,
             models.ProductionBatchQC.production_batch_id == models.ProductionBatch.id
         ).join(
-            models.User,
-            models.ProductionBatchQC.created_by_user_id == models.User.id
+            models.PurchaseOrder,
+            models.ProductionBatch.purchase_order_id == models.PurchaseOrder.id
         ).join(
-            models.Worker,
-            models.ProductionBatchQC.worker_id == models.Worker.id
+            models.User,
+            models.ProductionBatchQC.inspected_by_user_id == models.User.id
         ).outerjoin(
-            created_by_worker,
-            models.User.worker_id == created_by_worker.id
+            models.Worker,
+            models.User.worker_id == models.Worker.id
         ).where(
             models.ProductionBatch.id == production_batch_id
+        ).order_by(
+            models.ProductionBatchQC.id.desc()
         )
     )
 
-    # Apply text search across the selected field or all searchable fields.
-    if search_query:
-        search_pattern = f"%{search_query}%"
-        if search_field == "all_fields":
-            inspection_stmt = inspection_stmt.where(
-                or_(
-                    *(
-                        column.ilike(search_pattern)
-                        for column in search_columns.values()
-                    )
-                )
-            )
-        else:
-            inspection_stmt = inspection_stmt.where(
-                search_columns[search_field].ilike(search_pattern)
-            )
+    inspections = db.session.execute(inspection_stmt).all()
 
-    # Map allowed sort options to model columns.
-    sort_columns = {
-        "id": models.ProductionBatchQC.id,
-        "code": models.ProductionBatchQC.code,
-        "worker": worker_fullname,
-        "location": models.ProductionBatchQC.location,
-        "stage": models.ProductionBatchQC.stage,
-        "type": models.ProductionBatchQC.type,
-        "color": models.ProductionBatchQC.color,
-        "size": models.ProductionBatchQC.size,
-        "quantity": models.ProductionBatchQC.quantity,
-        "created_by": created_by_fullname,
-        "created_at": cast(models.ProductionBatchQC.created_at, String),
-        "voided_at": cast(models.ProductionBatchQC.voided_at, String),
-    }
-
-    sort_by = request.args.get("sort", "id")
-    if sort_by not in sort_columns:
-        sort_by = "id"
-
-    sort_direction = (request.args.get("direction", "asc") or "asc").lower()
-    if sort_direction not in {"asc", "desc"}:
-        sort_direction = "asc"
-
-    # Build the final sort expression and paginate the result.
-    sort_column = sort_columns[sort_by]
-    order_by = (
-        sort_column.asc().nulls_last()
-        if sort_direction == "asc"
-        else sort_column.desc().nulls_last()
-    )
-
-    inspection_stmt = inspection_stmt.order_by(order_by, models.ProductionBatch.id.desc())
-
-    # Execute the query and paginate the results.
-    pagination = db.paginate(
-        inspection_stmt,
-        page=request.args.get("page", 1, type=int),
-        per_page=20,
-        max_per_page=60,
-    )
+    batch = get_production_batch_context(production_batch_id)
 
     return render_template(
         "production-batch-qc.html",
-        inspections=pagination.items,
-        pagination=pagination,
-        search_query=search_query,
-        search_field=search_field,
-        sort_by=sort_by,
-        sort_direction=sort_direction,
+        batch=batch,
+        inspections=inspections,
     )

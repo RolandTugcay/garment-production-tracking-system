@@ -38,44 +38,232 @@
             <div class="app-content">
                 <!--begin::Container-->
                 <div class="container-fluid">
-                    
                     <div class="card">
-                        <div class="card-header d-flex align-items-center">
-                            <div class="card-header-title-item d-flex align-items-center">
-                                <button type="button"
-                                    class="btn btn-sm btn-outline-secondary me-2">
-                                <i class="bi bi-chevron-double-left"></i>
-                                </button>
-                                <span class="fs-7">{{ request.args.get('production_batch_code') }}</span>
+                        <div class="card-header d-flex" style="width: 100%;">
+                            <div class="d-flex" style="width: 100%;">
+                                <div class="inspec-image-frame">
+                                    {% set batch_image = batch.image or batch.garment_type_image or 'images/no-image.png' %}
+                                    <img class="img-fluid"
+                                        src="{{ url_for('static', filename=batch_image) }}"
+                                        alt="{{ batch.code }} garment image"
+                                        loading="lazy"
+                                        id="batch-image-{{ batch.id }}"
+                                        name="batch-image-{{ batch.id }}"
+                                    >
+                                </div>
+                                <div>
+                                    <table class="inspect-meta">
+                                        <tr>
+                                            <td><small>Batch Code:</small></td>
+                                            <td>
+                                                <a href="#"
+                                                    data-bs-toggle="offcanvas"
+                                                    data-bs-target="#batch-context"
+                                                    title="View more"
+                                                >
+                                                <strong>{{ batch.code }}</strong>
+                                                </a>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td><small>Brand:</small></td>
+                                            <td><strong>{{ batch.brand }}</strong></td>
+                                        </tr>
+                                        <tr>
+                                            <td><small>Item Code:</small></td>
+                                            <td><strong>{{ batch.item_code }}</strong></td>
+                                        </tr>
+                                        <tr>
+                                            <td><small>Style Name:</small></td>
+                                            <td><strong>{{ batch.style_name }}</strong></td>
+                                        </tr>
+                                    </table>
+                                </div>
                             </div>
-                            <div class="card-toolbar d-flex align-items-center ms-auto" style="gap: 0.5rem;">
-                                <div class="card-header-export">
-                                    <button id="export-csv" type="button"
-                                        class="btn btn-sm btn-outline-secondary">
-                                        <i class="bi bi-filetype-csv me-1" aria-hidden="true"></i>
-                                        Export CSV
+                            <div class="card-tools">
+                                <div class="card-new-inspect">
+                                    <button type="button"
+                                        class="btn btn-primary fs-7"    
+                                    ><i class="bi bi-plus"></i>New Inspection
                                     </button>
                                 </div>
-                                <div class="card-header-search">
-                                    <div class="input-group input-group-sm" style="width: 15rem">
-                                        <span class="input-group-text">
-                                            <i class="bi bi-search" aria-hidden="true"></i>
-                                        </span>
-                                        <input
-                                            id="table-filter"
-                                            type="search"
-                                            class="form-control"
-                                            placeholder="Filter rows…"
-                                            aria-label="Filter rows"
-                                        >
+                                <div class="card-export-search d-flex">
+                                    <div class="card-header-export">
+                                        <button id="export-csv" type="button"
+                                            class="btn btn-sm btn-outline-secondary">
+                                            <i class="bi bi-filetype-csv me-1" aria-hidden="true"></i>
+                                            Export CSV
+                                        </button>
+                                    </div>
+                                    <div class="card-header-search">
+                                        <div class="input-group input-group-sm">
+                                            <span class="input-group-text">
+                                                <i class="bi bi-search" aria-hidden="true"></i>
+                                            </span>
+                                            <input
+                                                id="table-filter"
+                                                type="search"
+                                                class="form-control"
+                                                placeholder="Filter rows…"
+                                                aria-label="Filter rows"
+                                            >
+                                        </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
+
                         <div class="card-body">
                             <div class="fs-7" id="example-table"></div>
                         </div>
+
                     </div>
+
+                    <!--begin::Batch View More Canvas -->
+                    <div class="offcanvas offcanvas-end"
+                        tabindex="-1"
+                        id="batch-context"
+                        aria-labelledby="batch-context-label"
+                    >
+                        <div class="offcanvas-header">
+                            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+                        </div>
+                        <div class="offcanvas-body">
+                            <table class="inspect-meta">
+                                <tr>
+                                    <td colspan="2"
+                                        style="font-weight: 700; font-size: 14px;"
+                                    >Purchase Order</td>
+                                </tr>
+                                <tr>
+                                    <td><small>PO Number:</small></td>
+                                    <td><strong>{{ batch.po_number }}</strong></td>
+                                </tr>
+                                <tr>
+                                    <td><small>Customer:</small></td>
+                                    <td><strong>{{ batch.customer_name }}</strong></td>
+                                </tr>
+                                <tr>
+                                    <td><small>Order Date:</small></td>
+                                    <td><strong>{{ batch.order_date }}</strong></td>
+                                </tr>
+                                <tr>
+                                    <td><small>Due Date:</small></td>
+                                    <td><strong>{{ batch.due_date }}</strong></td>
+                                </tr>
+                                <tr>
+                                    <td><small>Status:</small></td>
+                                    <td><strong>
+                                        {% if batch.po_status == 'Drafted' %}
+                                            <span class="badge gray">{{ batch.po_status }}</span>
+                                        {% elif batch.po_status == 'Received'%}
+                                            <span class="badge yellow">{{ batch.po_status }}</span>
+                                        {% elif batch.po_status == 'Planned' %}
+                                            <span class="badge info">{{ batch.po_status }}</span>
+                                        {% elif batch.po_status == 'In-production' %}
+                                            <span class="badge green">{{ batch.po_status }}</span>
+                                        {% elif batch.po_status == 'Partially Completed' %}
+                                            <span class="badge blue">{{ batch.po_status }}</span>
+                                        {% elif batch.po_status == 'Completed' %}
+                                            <span class="badge green">{{ batch.po_status }}</span>
+                                        {% elif batch.po_status == 'Canceled'%}
+                                            <span class="badge red">{{ batch.po_status }}</span>
+                                        {% endif %}
+                                    </strong></td>
+                                </tr>
+                                <tr>
+                                    <td><small>Created By:</small></td>
+                                    <td>
+                                        <strong>
+                                        {% if batch.po_created_by_first_name %}
+                                            {{ batch.po_created_by_worker_code }} - {{ batch.po_created_by_first_name }} {{ batch.po_created_by_last_name or '' }}
+                                        {% else %}
+                                            {{ batch.po_created_by_username }}
+                                        {% endif %}
+                                    </strong></td>
+                                </tr>
+                                <tr>
+                                    <td><small>Created At:</small></td>
+                                    <td><strong>{{ batch.po_created_at.strftime("%Y-%m-%d %I:%M %p") }}<strong></td>
+                                </tr>
+                                <tr>
+                                    <td><small>Updated At:</small></td>
+                                    <td><strong>{{ batch.po_updated_at.strftime("%Y-%m-%d %I:%M %p") }}<strong></td>
+                                </tr>
+                                <tr>
+                                    <td colspan="2"><br></td>
+                                </tr>
+                                <tr>
+                                    <td colspan="2" style="font-weight: 700; font-size: 14px;">Production Batch</td>
+                                </tr>
+                                <tr>
+                                    <td><small>Batch Code:</small></td>
+                                    <td><strong>{{ batch.code }}</strong></td>
+                                </tr>
+                                <tr>
+                                    <td><small>Garment Type:</small></td>
+                                    <td><strong>{{ batch.garment_type_name }}</strong></td>
+                                </tr>
+                                <tr>
+                                    <td><small>Brand:</small></td>
+                                    <td><strong>{{ batch.brand }}</strong></td>
+                                </tr>
+                                <tr>
+                                    <td><small>Item Code:</small></td>
+                                    <td><strong>{{ batch.item_code }}</strong></td>
+                                </tr>
+                                <tr>
+                                    <td><small>Style Name:</small></td>
+                                    <td><strong>{{ batch.style_name }}</strong></td>
+                                </tr>
+                                <tr>
+                                    <td><small>Quantity:</small></td>
+                                    <td><strong>{{ request.args.get('batch_qty', '') }} Units</strong></td>
+                                </tr>
+                                <tr>
+                                    <td><small>Status:</small></td>
+                                    <td><strong>
+                                        {% if batch.status == 'Planned' %}
+                                            <span class="badge info">Planned</span>
+                                        {% elif batch.status == 'Sampling' %}
+                                            <span class="badge yellow">Sampling</span>
+                                        {% elif batch.status == 'In-production' %}
+                                            <span class="badge green">In-production</span>
+                                        {% elif batch.status == 'Partially Completed' %}
+                                            <span class="badge blue">Partially Completed</span>
+                                        {% elif batch.status == 'Completed' %}
+                                            <span class="badge green">Completed</span>
+                                        {% elif batch.status == 'Canceled' %}
+                                            <span class="badge red">Canceled</span>
+                                        {% else %}
+                                            <span class="badge gray">{{ batch.status }}</span>
+                                        {% endif %}
+                                    </strong></td>
+                                </tr>
+                                <tr>
+                                    <td><small>Created By:</small></td>
+                                    <td>
+                                        <strong>
+                                        {% if batch.first_name %}
+                                            {{ batch.worker_code }} - {{ batch.first_name }} {{ batch.last_name }}
+                                        {% else %}
+                                            {{ batch.username }}
+                                        {% endif %}
+                                        </strong>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td><small>Created At:</small></td>
+                                    <td><strong>{{ batch.created_at.strftime("%Y-%m-%d %I:%M %p") }}<strong></td>
+                                </tr>
+                                <tr>
+                                    <td><small>Updated At:</small></td>
+                                    <td><strong>{{ batch.updated_at.strftime("%Y-%m-%d %I:%M %p") }}<strong></td>
+                                </tr>
+                            </table>
+                        </div>
+                    </div>
+                    <!--end::Batch View More Canvas -->
 
                 </div>
                 <!--end::Container-->
@@ -100,50 +288,11 @@
         {% include 'script.html' %}
         <!--end::Script-->
 
-        <script>
+        
+        <script src="{{ url_for('static', filename='js/page-production-batch-qc.js') }}" defer>    
+        </script>
 
-            var tabledata = [
-                {id:1, name:"Oli Bob", progress:12, gender:"male", rating:1, col:"red", dob:"19/02/1984", car:1},
-                {id:2, name:"Mary May", progress:1, gender:"female", rating:2, col:"blue", dob:"14/05/1982", car:true},
-                {id:3, name:"Christine Lobowski", progress:42, gender:"female", rating:0, col:"green", dob:"22/05/1982", car:"true"},
-                {id:4, name:"Brendon Philips", progress:100, gender:"male", rating:1, col:"orange", dob:"01/08/1980"},
-                {id:5, name:"Margret Marmajuke", progress:16, gender:"female", rating:5, col:"yellow", dob:"31/01/1999"},
-                {id:6, name:"Frank Harbours", progress:38, gender:"male", rating:4, col:"red", dob:"12/05/1966", car:1},
-            ];
-
-            //initialize table
-            var table = new Tabulator("#example-table", {
-                data:tabledata, //assign data to table
-                autoColumns:true, //create columns from data field names
-            });
-
-            var table = new Tabulator("#example-table", {
-                data:tabledata,           //load row data from array
-                layout:"fitColumns",      //fit columns to width of table
-                responsiveLayout:"hide",  //hide columns that don't fit on the table
-                addRowPos:"top",          //when adding a new row, add it to the top of the table
-                history:false,             //allow undo and redo actions on the table
-                pagination:"local",       //paginate the data
-                paginationSize:7,         //allow 7 rows per page of data
-                paginationCounter:"rows", //display count of paginated rows in footer
-                movableColumns:true,      //allow column order to be changed
-                initialSort:[             //set the initial sort order of the data
-                    {column:"name", dir:"asc"},
-                ],
-                columnDefaults:{
-                    tooltip:true,         //show tool tips on cells
-                },
-                columns:[                 //define the table columns
-                    {title:"Name", field:"name", editor:"input"},
-                    {title:"Task Progress", field:"progress", hozAlign:"left", formatter:"progress", editor:true},
-                    {title:"Gender", field:"gender", width:95, editor:"list", editorParams:{values:["male", "female"]}},
-                    {title:"Rating", field:"rating", formatter:"star", hozAlign:"center", width:100, editor:true},
-                    {title:"Color", field:"col", width:130, editor:"input"},
-                    {title:"Date Of Birth", field:"dob", width:130, sorter:"date", hozAlign:"center"},
-                    {title:"Driver", field:"car", width:90,  hozAlign:"center", formatter:"tickCross", sorter:"boolean", editor:true},
-                ],
-            });
-
+        <script src="{{ url_for('static', filename='js/page-production-batch-qc-data.js') }}" defer>    
         </script>
 
     </body>
