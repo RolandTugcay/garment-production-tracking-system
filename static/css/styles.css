@@ -645,3 +645,21 @@ th.sort-desc .bi-chevron-down {
     justify-content: flex-end;
     margin-top: 3rem;
 }
+
+/* Inspection Form */
+
+/* Purchase order form*/
+.inspect-grid-row-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin-bottom: 0.1rem;
+}
+
+.inspect-grid-row-4 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 1fr;
+    gap: 1rem;
+    margin-bottom: 0.1rem;
+}
+

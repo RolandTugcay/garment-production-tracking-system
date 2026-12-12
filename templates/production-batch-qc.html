@@ -82,18 +82,20 @@
                             </div>
                             <div class="card-tools">
                                 <div class="card-new-inspect">
-                                    <button type="button"
-                                        class="btn btn-primary fs-7"    
+                                    <a id="new-inspection"
+                                        class="btn btn-primary fs-7"
+                                        href="{{ url_for('production_batch_qc_form.new_production_batch_qc_form', production_batch_id=batch.id) }}"
+                                        title="New inspection"
                                     ><i class="bi bi-plus"></i>New Inspection
-                                    </button>
+                                    </a>
                                 </div>
                                 <div class="card-export-search d-flex">
                                     <div class="card-header-export">
-                                        <button id="export-csv" type="button"
+                                        <!-- <button id="export-csv" type="button"
                                             class="btn btn-sm btn-outline-secondary">
                                             <i class="bi bi-filetype-csv me-1" aria-hidden="true"></i>
                                             Export CSV
-                                        </button>
+                                        </button> -->
                                     </div>
                                     <div class="card-header-search">
                                         <div class="input-group input-group-sm">
@@ -114,7 +116,7 @@
                         </div>
 
                         <div class="card-body">
-                            <div class="fs-7" id="example-table"></div>
+                            <div class="fs-7" id="table-inspection" name="inspection_table" data-inspections='{{ inspections | tojson }}'></div>
                         </div>
 
                     </div>
@@ -126,6 +128,7 @@
                         aria-labelledby="batch-context-label"
                     >
                         <div class="offcanvas-header">
+                            <h5 id="batch-context-label" class="visually-hidden">Batch details</h5>
                             <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
                         </div>
                         <div class="offcanvas-body">
@@ -150,6 +153,10 @@
                                 <tr>
                                     <td><small>Due Date:</small></td>
                                     <td><strong>{{ batch.due_date }}</strong></td>
+                                </tr>
+                                <tr>
+                                    <td><small>Quantity:</small></td>
+                                    <td><strong>{{ batch.po_qty }} Units</strong></td>
                                 </tr>
                                 <tr>
                                     <td><small>Status:</small></td>
@@ -180,15 +187,16 @@
                                         {% else %}
                                             {{ batch.po_created_by_username }}
                                         {% endif %}
-                                    </strong></td>
+                                        </strong>
+                                    </td>
                                 </tr>
                                 <tr>
                                     <td><small>Created At:</small></td>
-                                    <td><strong>{{ batch.po_created_at.strftime("%Y-%m-%d %I:%M %p") }}<strong></td>
+                                    <td><strong>{{ batch.po_created_at.strftime("%Y-%m-%d %I:%M %p") }}</strong></td>
                                 </tr>
                                 <tr>
                                     <td><small>Updated At:</small></td>
-                                    <td><strong>{{ batch.po_updated_at.strftime("%Y-%m-%d %I:%M %p") }}<strong></td>
+                                    <td><strong>{{ batch.po_updated_at.strftime("%Y-%m-%d %I:%M %p") }}</strong></td>
                                 </tr>
                                 <tr>
                                     <td colspan="2"><br></td>
@@ -218,7 +226,7 @@
                                 </tr>
                                 <tr>
                                     <td><small>Quantity:</small></td>
-                                    <td><strong>{{ request.args.get('batch_qty', '') }} Units</strong></td>
+                                    <td><strong>{{ batch.batch_qty }} Units</strong></td>
                                 </tr>
                                 <tr>
                                     <td><small>Status:</small></td>
@@ -254,11 +262,11 @@
                                 </tr>
                                 <tr>
                                     <td><small>Created At:</small></td>
-                                    <td><strong>{{ batch.created_at.strftime("%Y-%m-%d %I:%M %p") }}<strong></td>
+                                    <td><strong>{{ batch.created_at.strftime("%Y-%m-%d %I:%M %p") }}</strong></td>
                                 </tr>
                                 <tr>
                                     <td><small>Updated At:</small></td>
-                                    <td><strong>{{ batch.updated_at.strftime("%Y-%m-%d %I:%M %p") }}<strong></td>
+                                    <td><strong>{{ batch.updated_at.strftime("%Y-%m-%d %I:%M %p") }}</strong></td>
                                 </tr>
                             </table>
                         </div>
@@ -289,11 +297,10 @@
         <!--end::Script-->
 
         
-        <script src="{{ url_for('static', filename='js/page-production-batch-qc.js') }}" defer>    
+        <script src="{{ url_for('static', filename='js/page-production-batch-qc.js') }}" defer>
         </script>
 
-        <script src="{{ url_for('static', filename='js/page-production-batch-qc-data.js') }}" defer>    
-        </script>
+        <script src="{{ url_for('static', filename='js/page-production-batch-qc-data.js') }}" defer></script>
 
     </body>
     <!--end::Body-->

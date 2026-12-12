@@ -20,14 +20,13 @@ async function bulkInsert() {
         data.push({
             purchase_order_id: cells[0].querySelector('[name="purchase_order_id"]').value,
             garment_type_id: cells[0].querySelector ('[name="garment_type_id"]').value,
-            batch_code: getCellValue(cells[1]),
-            po_number: getCellValue(cells[2]),
-            customer_code: getCellValue(cells[3]),
-            garment_type_code: getCellValue(cells[4]),
-            brand: getCellValue(cells[5]),
-            item_code: getCellValue(cells[6]),
-            style_name: getCellValue(cells[7]),
-            batch_quantity: parseInt(getCellValue(cells[8]))
+            po_number: getCellValue(cells[1]),
+            customer_code: getCellValue(cells[2]),
+            garment_type_code: getCellValue(cells[3]),
+            brand: getCellValue(cells[4]),
+            item_code: getCellValue(cells[5]),
+            style_name: getCellValue(cells[6]),
+            batch_quantity: parseInt(getCellValue(cells[7]))
         });
     });
 

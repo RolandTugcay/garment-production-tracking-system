@@ -211,7 +211,7 @@
                                         ><i class="bi bi-truck"></i> Deliveries
                                         </button>
                                         {% else %}
-                                        <a href="{{ url_for('production_batch_qc.list_production_batch_qc', production_batch_id=batch.id, batch_qty=entry.batch_qty) }}"
+                                        <a href="{{ url_for('production_batch_qc.list_production_batch_qc', production_batch_id=batch.id) }}"
                                             class="btn btn-outline-secondary mb-2"
                                             aria-label="Manger Inspections for {{ batch.code }}"
                                         ><i class="bi bi-search"></i> Inspections</a>
@@ -271,7 +271,6 @@
                                                 <thead class="fs-7">
                                                     <tr>
                                                         <th scope="col"></th>
-                                                        <th scope="col">Batch Code</th>
                                                         <th scope="col">PO Number</th>
                                                         <th scope="col">Customer</th>
                                                         <th scope="col">Garment Type</th>
@@ -300,7 +299,6 @@
                                                                 name="garment_type_id"
                                                                 value="{{ item.garment_type_id }}">
                                                         </td>
-                                                        <td>{{ item.batch_code }}</td>
                                                         <td>{{ item.po_number  }}</td>
                                                         <td>{{ item.customer_code }}</td>
                                                         <td>{{ item.garment_type_code  }}</td>
@@ -312,7 +310,7 @@
                                                     {% endfor %}
                                                     {% else %}
                                                     <tr>
-                                                        <td colspan="9"  class="text-center fs-7">
+                                                        <td colspan="8"  class="text-center fs-7">
                                                             No batch to create. Create purchase order first.
                                                         </td>
                                                     </tr>

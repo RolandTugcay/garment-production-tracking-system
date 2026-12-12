@@ -545,7 +545,7 @@ class ProductionBatch(db.Model):
         nullable=False,
     )
 
-    code = db.Column(db.String(50), nullable=False)
+    code = db.Column(db.String(50))
     brand = db.Column(db.String(50), nullable=False)
     item_code = db.Column(db.String(50), nullable=False)
     style_name = db.Column(db.String(100), nullable=False)
@@ -617,7 +617,6 @@ class ProductionBatchQC(db.Model):
             onupdate="NO ACTION",
             ondelete="NO ACTION",
         ),
-        nullable=False,
     )
 
     purchase_order_item_id = db.Column(
@@ -639,10 +638,9 @@ class ProductionBatchQC(db.Model):
             onupdate="NO ACTION",
             ondelete="NO ACTION",
         ),
-        nullable=False,
     )
 
-    code = db.Column(db.String(50), nullable=False)
+    code = db.Column(db.String(50))
 
     stage = db.Column(
         db.String(20),
@@ -662,8 +660,6 @@ class ProductionBatchQC(db.Model):
 
     voided_at = db.Column(
         db.DateTime(timezone=False),
-        nullable=False,
-        server_default=db.func.current_timestamp(),
     )
 
     void_reason = db.Column(db.Text)
@@ -697,17 +693,6 @@ class ProductionBatchQCRejections(db.Model):
         nullable=False,
     )
 
-    created_by_user_id = db.Column(
-        db.Integer,
-        db.ForeignKey(
-            "public.users.id",
-            name="fk_production_batch_rejections_created_by",
-            onupdate="NO ACTION",
-            ondelete="NO ACTION",
-        ),
-        nullable=False,
-    )
-
     voided_by_user_id = db.Column(
         db.Integer,
         db.ForeignKey(
@@ -716,7 +701,6 @@ class ProductionBatchQCRejections(db.Model):
             onupdate="NO ACTION",
             ondelete="NO ACTION",
         ),
-        nullable=False,
     )
 
     worker_id = db.Column(
@@ -741,20 +725,12 @@ class ProductionBatchQCRejections(db.Model):
         nullable=False,
     )
 
-    code = db.Column(db.String(50), nullable=False)
+    code = db.Column(db.String(50))
     quantity = db.Column(db.Integer, nullable=False)
     notes = db.Column(db.String(255))
 
-    created_at = db.Column(
-        db.DateTime(timezone=False),
-        nullable=False,
-        server_default=db.func.current_timestamp(),
-    )
-
     voided_at = db.Column(
         db.DateTime(timezone=False),
-        nullable=False,
-        server_default=db.func.current_timestamp(),
     )
 
     void_reason = db.Column(db.Text)
