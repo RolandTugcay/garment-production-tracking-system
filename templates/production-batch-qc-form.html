@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en" data-lte-primary="sky">
+
+<!--begin::Head-->
+{% include 'head.html' %}
+<!--end::Head-->
+
+<!--begin::Body-->
+<body class="layout-fixed sidebar-expand-lg bg-body-tertiary">
+<!--begin::App Wrapper-->
+<div class="app-wrapper">
+
+    <!--begin::Navbar-->
+    <nav class="app-header navbar navbar-expand bg-body">
+    <!--begin::Container-->
+        <div class="container-fluid">
+
+            <!--begin::Start Navbar Links-->
+            <ul class="navbar-nav">
+                <li class="nav-item">
+                    <a class="nav-link" data-lte-toggle="sidebar" href="#" role="button" aria-label="Toggle sidebar">
+                    <i class="bi bi-list"></i>
+                    </a>
+                </li>
+                <li class="nav-item d-none d-md-block">
+                    <ol class="breadcrumb float-sm-end" style="margin-top: 7px;">
+                        <li class="breadcrumb-item"><a href="{{ url_for('index') }}">Home</a></li>
+                        <li class="breadcrumb-item"><a href="{{ url_for('production_batch.list_production_batch') }}">Production</a></li>
+                        <li class="breadcrumb-item"><a href="{{ url_for('production_batch_qc.list_production_batch_qc', production_batch_id=batch.id) }}">Batch Inspections</a></li>
+                        <li class="breadcrumb-item active" aria-current="page">{{ 'Edit Inspection' if inspection else 'New Inspection' }}</li>
+                    </ol>
+                </li>
+            </ul>
+            <!--end::Start Navbar Links-->
+
+            <!--end::End Navbar Links-->
+            {% include('end-navbar-links.html') %}
+            <!--end::End Navbar Links-->
+
+        </div>
+        <!--end::Container-->
+    </nav>
+    <!--end::Navbar-->
+
+    {% include 'sidebar.html' %}
+
+    <!--begin::App Main-->
+    <main class="app-main">
+        <div style="margin-top: 10px;"></div>
+        <!--begin::App Content-->
+        <div class="app-content">
+            <!--begin::Container-->
+            <div class="container-fluid">
+                <!--begin::Row-->
+                <div class="row">
+                    <div class="col-12">
+
+                        <!--begin::Card-->
+                        <div class="form-container">
+                            <form action="{{ url_for('production_batch_qc_form.save_new_inspection', production_batch_id=batch.id) }}"
+                               method="POST"
+                               enctype="multipart/form-data"
+                            >
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" id="production-batch-id" name="production_batch_id" value="{{ batch.id }}">
+                                <input type="hidden" id="inspection-id" name="inspection_id" value="{{ inspection.id if inspection else '' }}">
+                                <input type="hidden" id="new-rejections" name="new_rejections" value="[]">
+
+                                <!--begin::Card Header-->
+                                <div class="form-header">
+                                    <h1>{{ 'Edit Inspection' if inspection else 'New Inspection' }}</h1>
+                                    <div class="po-status">
+                                        <span class="po-status-label">Batch Status:</span>
+                                        {% if batch.status == 'Planned' %}
+                                            <span class="badge info">Planned</span>
+                                        {% elif batch.status == 'Sampling' %}
+                                            <span class="badge yellow">Sampling</span>
+                                        {% elif batch.status == 'In-production' %}
+                                            <span class="badge green">In-production</span>
+                                        {% elif batch.status == 'Partially Completed' %}
+                                            <span class="badge blue">Partially Completed</span>
+                                        {% elif batch.status == 'Completed' %}
+                                            <span class="badge green">Completed</span>
+                                        {% elif batch.status == 'Canceled' %}
+                                            <span class="badge red">Canceled</span>
+                                        {% else %}
+                                            <span class="badge gray">{{ batch.status }}</span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                <!--end::Card Header-->
+
+
+                                <!--begin::Card Body-->
+                                <div class="form-body">
+                                    <!--begin::Batch summary-->
+                                    <div class="d-flex" style="width: 100%;">
+                                        <div class="inspec-image-frame">
+                                            {% set batch_image = batch.image or garment_type_image or 'images/no-image.png' %}
+                                            <img class="img-fluid"
+                                                src="{{ url_for('static', filename=batch_image) }}"
+                                                alt="{{ batch.code }} garment image"
+                                                loading="lazy"
+                                                id="batch-image-{{ batch.id }}"
+                                                name="batch-image-{{ batch.id }}"
+                                            >
+                                        </div>
+                                        <div>
+                                            <table class="inspect-meta">
+                                                <tr>
+                                                    <td><small>Batch Code:</small></td>
+                                                    <td>
+                                                        <a href="#"
+                                                            data-bs-toggle="offcanvas"
+                                                            data-bs-target="#batch-context"
+                                                            title="View more"
+                                                        >
+                                                        <strong>{{ batch.code }}</strong>
+                                                        </a>
+                                                    </td>
+                                                </tr>
+                                                <tr>
+                                                    <td><small>Brand:</small></td>
+                                                    <td><strong>{{ batch.brand }}</strong></td>
+                                                </tr>
+                                                <tr>
+                                                    <td><small>Item Code:</small></td>
+                                                    <td><strong>{{ batch.item_code }}</strong></td>
+                                                </tr>
+                                                <tr>
+                                                    <td><small>Style Name:</small></td>
+                                                    <td><strong>{{ batch.style_name }}</strong></td>
+                                                </tr>
+                                            </table>
+                                        </div>
+                                    </div>
+                                    <!--begin::Inspection fields-->
+                                    <div class="inspect-grid-row-2 pt-4">
+                                        <div>
+                                            <div class="inspect-grid-row-2">
+                                                <div class="mb-3">
+                                                    <label for="inspection-type" class="form-label fs-7">Type</label>
+                                                    <input type="text"
+                                                        class="form-control fs-7"
+                                                        id="inspection-type"
+                                                        name="inspection_type"
+                                                        value="Initial"
+                                                        disabled=""
+                                                    >
+                                                </div>
+                                                <div class="mb-3">
+                                                    <label for="inspection-stage" class="form-label fs-7">Stage</label>
+                                                    <select class="form-select fs-7" id="inspection-stage" name="stage" required {% if inspection %}disabled{% endif %}>
+                                                        {% set qc_stage = inspection.stage if inspection else 'Internal' %}
+                                                        <option value="Internal" {% if qc_stage == 'Internal' %}selected{% endif %}>Internal</option>
+                                                        <option value="External" {% if qc_stage == 'External' %}selected{% endif %}>External</option>
+                                                    </select>
+                                                </div>
+                                            </div> 
+                                            <div class="inspect-grid-row-2">
+                                                <div class="mb-3">
+                                                    <label for="purchase-order-item-id" class="form-label fs-7">Color — Size</label>
+                                                    <select class="form-select fs-7"
+                                                        id="purchase-order-item-id"
+                                                        name="purchase_order_item_id"
+                                                        required
+                                                        {% if inspection %}disabled{% endif %}>
+                                                        <option value="">-- No selected --</option>
+                                                        {% for item in po_items %}
+                                                            <option value="{{ item.id }}"
+                                                                data-item-color="{{ item.color }}"
+                                                                data-item-size="{{ item.size }}"
+                                                                data-item-quantity="{{ item.quantity }}"
+                                                                {% if inspection and inspection.purchase_order_item_id == item.id %}selected{% endif %}
+                                                            >
+                                                                {{ item.color }} — {{ item.size }} (Qty {{ item.quantity }})
+                                                            </option>
+                                                        {% endfor %}
+                                                    </select>
+                                                </div>
+                                                <div class="mb-3">
+                                                    <label for="inspection-quantity" class="form-label fs-7">Quantity</label>
+                                                    <input type="number"
+                                                        class="form-control fs-7"
+                                                        id="inspection-quantity"
+                                                        name="quantity"
+                                                        min="1"
+                                                        step="1"
+                                                        required
+                                                        {% if inspection %}disabled{% endif %}
+                                                        value="{{ inspection.quantity if inspection else '' }}"
+                                                    >
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <div class="mb-3">
+                                                <label for="inspection-notes" class="form-label fs-7">
+                                                    Notes
+                                                </label>
+                                                <textarea class="form-control fs-7"
+                                                        id="inspection-notes"
+                                                        name="notes"
+                                                        maxlength="255"
+                                                        {% if inspection %}disabled{% endif %}
+                                                        style="height: 7.5rem"
+                                                >{{ inspection.notes if inspection and inspection.notes else '' }}</textarea>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!--end::Inspection fields-->
+
+                                    <!--begin::Rejections-->
+                                    <div class="po-add-item-button">
+                                        <button type="button" class="btn btn-sm btn-outline-success mb-2" id="btn-add-rejection" disabled {% if inspection %}hidden{% endif %}>+ Add rejection</button>
+                                    </div>
+                                    <div class="po-table-wrapper">
+                                        <table id="rejections-table" name="rejections_table">
+                                            <thead>
+                                                <tr>
+                                                    <th scope="col">Code</th>
+                                                    <th scope="col">Worker</th>
+                                                    <th scope="col">Job</th>
+                                                    <th scope="col">Quantity</th>
+                                                    <th scope="col">Notes</th>
+                                                    <th scope="col">Voided By</th>
+                                                    <th scope="col">Voided At</th>
+                                                    <th scope="col">Void Reason</th>
+                                                    <th scope="col" class="text-end"></th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="rejections-table-body">
+                                                {% set rejection_rows = rejections if rejections else [none] %}
+                                                {% for row in rejection_rows %}
+                                                {% set rejection = row.rejection if row and row.rejection else none %}
+                                                <tr data-row-saved="{{ 'true' if rejection else 'false' }}">
+                                                    <td style="width: 100px;">
+                                                        <input type="text" class="form-control fs-7" name="rejection_code" value="{{ rejection.code if rejection else '' }}" readonly>
+                                                    </td>
+                                                    <td style="width: 350px;">
+                                                        <input type="hidden" name="rejection_id" value="{{ rejection.id if rejection else '' }}">
+                                                        <select class="form-select fs-7" name="rejection_worker_id" {% if not rejection %}disabled{% endif %}>
+                                                            <option value="">-- No worker selected --</option>
+                                                            {% for worker, worker_class_code in workers %}
+                                                                <option value="{{ worker.id }}"
+                                                                    {% if rejection and rejection.worker_id == worker.id %}selected{% endif %}
+                                                                >
+                                                                    {{ worker.code }} — {{ worker.first_name }} {{ worker.last_name }} — {{ worker_class_code }}
+                                                                </option>
+                                                            {% endfor %}
+                                                        </select>
+                                                    </td>
+                                                    <td style="width: 250px;">
+                                                        <select class="form-select fs-7" name="rejection_garment_job_id" {% if not rejection %}disabled{% endif %}>
+                                                            <option value="">-- No job selected --</option>
+                                                            {% for job in garment_jobs %}
+                                                                <option value="{{ job.id }}"
+                                                                    {% if rejection and rejection.garment_job_id == job.id %}selected{% endif %}
+                                                                >
+                                                                   {{ job.sequence_number }}. {{ job.name }}
+                                                                </option>
+                                                            {% endfor %}
+                                                        </select>
+                                                    </td>
+                                                    <td style="width: 75px;">
+                                                        <input type="number" class="form-control fs-7" name="rejection_quantity" min="1" step="1" value="{{ rejection.quantity if rejection else '' }}" {% if not rejection %}disabled{% endif %}>
+                                                    </td>
+                                                    <td style="width: 200px;">
+                                                        <input type="text" class="form-control fs-7" name="rejection_notes" maxlength="255" value="{{ rejection.notes if rejection and rejection.notes else '' }}" {% if not rejection %}disabled{% endif %}>
+                                                    </td>
+                                                    <td style="width: 150px;">
+                                                        <input type="text" class="form-control fs-7" name="rejection_voided_by" value="{% if row and row.voided_by_first_name %}{{ row.voided_by_first_name }} {{ row.voided_by_last_name }}{% elif row and row.voided_username %}{{ row.voided_username }}{% endif %}" disabled readonly>
+                                                    </td>
+                                                    <td style="width: 150px;">
+                                                        <input type="text" class="form-control fs-7" name="rejection_voided_at" value="{{ rejection.voided_at.strftime('%Y-%m-%d %I:%M %p') if rejection and rejection.voided_at else '' }}" disabled readonly>
+                                                    </td>
+                                                    <td style="width: 200px;">
+                                                        <input type="text" class="form-control fs-7" name="rejection_void_reason" value="{{ rejection.void_reason or '' }}" disabled readonly>
+                                                    </td>
+                                                    <td class="text-end">
+                                                        <div style="display: inline-flex; align-items: center; gap: 0.1rem; flex-wrap: nowrap;">
+                                                            {% if inspection %}
+                                                            {# Inspection saved: void opens the void-reason modal #}
+                                                            <button type="button"
+                                                                class="btn btn-sm btn-outline-danger"
+                                                                title="Void"
+                                                                data-row-void
+                                                                data-bs-toggle="modal"
+                                                                data-bs-target="#modal-void-rejection"
+                                                                data-rejection-id="{{ rejection.id if rejection else '' }}"
+                                                                data-rejection-code="{{ rejection.code if rejection else '' }}"
+                                                                {% if rejection and rejection.voided_at %}disabled{% endif %}
+                                                            >
+                                                            <i class="bi bi-slash-circle"></i></button>
+                                                            {% else %}
+                                                            {# Inspection not saved: per-row edit and delete #}
+                                                            <button type="button"
+                                                                class="btn btn-sm btn-outline-success"
+                                                                title="Save"
+                                                                data-row-save
+                                                                disabled
+                                                            >
+                                                            <i class="bi bi-check"></i></button>
+                                                            <button type="button"
+                                                                class="btn btn-sm btn-outline-danger"
+                                                                title="Remove"
+                                                                data-row-remove
+                                                                disabled
+                                                            >
+                                                            <i class="bi bi-x"></i></button>
+                                                            {% endif %}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                                {% endfor %}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    <!--end::Rejections-->
+
+
+                                </div>
+
+                                <div class="form-footer">
+                                    <div>
+                                        <span class="fs-7">
+                                            {% if inspector_first_name and inspector_last_name %}
+                                                Inspected By: {{ inspector_first_name }} {{ inspector_last_name }}
+                                            {% else %}
+                                                Inspected By: {{ inspector_username }}
+                                            {% endif %}
+                                        </span><br>
+                                        <span class="fs-7">
+                                            {% if inspection.inspected_at %}
+                                                Inspection At: {{ inspection.inspected_at.strftime('%Y-%m-%d %I:%M %p') }}
+                                            {% else %}
+                                            {% endif %}
+                                        </span>
+                                    </div>
+                                    <div class="text-end">
+                                        <a class="btn btn-secondary"
+                                            href="{{ url_for('production_batch_qc.list_production_batch_qc', production_batch_id=batch.id) }}"
+                                            title="Back to inspections"
+                                        >Back</a>
+                                        {% if not inspection %}
+                                        <button type="button" id="btn-save-inspection" class="btn btn-primary" title="Save inspection">Save</button>
+                                        {% endif %}
+                                    </div>
+                                </div>
+
+                                <!--end::Card Body-->
+
+                                <!--begin::Save Inspection Confirm (inside the form so its submit button posts it)-->
+                                <div class="modal fade"
+                                    id="modal-save-inspection"
+                                    tabindex="-1"
+                                    aria-labelledby="modal-save-inspection-label"
+                                    aria-hidden="true"
+                                >
+                                    <div class="modal-dialog">
+                                        <div class="modal-content">
+                                            <div class="modal-header">
+                                                <h5 class="modal-title fs-6" id="modal-save-inspection-label">
+                                                    Save inspection?
+                                                </h5>
+                                                <button type="button"
+                                                        class="btn-close"
+                                                        data-bs-dismiss="modal"
+                                                        aria-label="Close">
+                                                </button>
+                                            </div>
+                                            <div class="modal-body fs-7">
+                                                <span>
+                                                    Click <b>Save</b> to insert the inspection and its listed rejections.
+                                                </span>
+                                            </div>
+                                            <div class="modal-footer">
+                                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                                <button type="submit" class="btn btn-primary" id="btn-confirm-save-inspection">Save</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <!--end::Save Inspection Confirm-->
+                            </form>
+                            <!-- end::Form -->
+                        </div>
+                        <!--end::Card-->
+                    </div>
+                    <!-- /.col -->
+                </div>
+                <!--end::Row-->
+
+                <!--begin::Void Rejection Confirm-->
+                <div class="modal fade"
+                    id="modal-void-rejection"
+                    tabindex="-1"
+                    aria-labelledby="modal-void-rejection-label"
+                    aria-hidden="true"
+                >
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <form id="void-rejection-form"
+                                  method="POST"
+                                  {% if inspection %}data-void-url-base="{{ url_for('production_batch_qc_form.void_rejection', inspection_id=inspection.id, rejection_id=0) }}"{% endif %}
+                            >
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <div class="modal-header">
+                                    <h5 class="modal-title fs-6" id="modal-void-rejection-label">
+                                        Void rejection <span id="modal-void-rejection-code"></span>?
+                                    </h5>
+                                    <button type="button"
+                                            class="btn-close"
+                                            data-bs-dismiss="modal"
+                                            aria-label="Close">
+                                    </button>
+                                </div>
+                                <div class="modal-body fs-7">
+                                    <span>
+                                        The rejection will be marked as voided and can no longer be edited.
+                                        <br><br>
+                                    </span>
+                                    <label for="modal-void-rejection-reason" class="form-label fs-7">Void reason</label>
+                                    <textarea class="form-control fs-7"
+                                            id="modal-void-rejection-reason"
+                                            name="void_reason"
+                                            maxlength="255"
+                                            required
+                                    ></textarea>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-danger">Void</button>
+                                </div>
+                            </form>
+
+                        </div>
+                    </div>
+                </div>
+                <!--end::Void Rejection Confirm-->
+
+            </div>
+            <!--end::Container-->
+        </div>
+        <!--end::App Content-->
+
+    </main>
+    <!--end::App Main-->
+
+    <!--begin::Footer-->
+    {% include 'footer.html' %}
+    <!--end::Footer-->
+
+</div>
+<!--end::App Wrapper-->
+
+<!--begin:: toast message-->
+{% include 'toast-message.html' %}
+<!--end:: toast message-->
+
+<!--begin::Script-->
+{% include 'script.html' %}
+<!--end::Script-->
+
+<script src="{{ url_for('static', filename='js/page-production-batch-qc-form.js') }}" defer>
+</script>
+
+</body>
+<!--end::Body-->
+</html>
