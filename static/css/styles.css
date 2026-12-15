@@ -663,3 +663,15 @@ th.sort-desc .bi-chevron-down {
     margin-bottom: 0.1rem;
 }
 
+
+/* Font size of the filter input box in the header */
+.tabulator .tabulator-header .tabulator-col .tabulator-header-filter input {
+  font-size: 14px;
+  padding: 2px 6px; /* optional: adjust padding to fit smaller/larger text */
+}
+
+/* Font size of the dropdown options list */
+.tabulator-edit-list .tabulator-edit-list-item {
+  font-size: 14px;
+  padding: 4px 8px; /* optional: adjust item height/spacing */
+}

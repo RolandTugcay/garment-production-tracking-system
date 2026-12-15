@@ -151,9 +151,17 @@ def get_production_batch_context(production_batch_id):
 #=========================== PRODUCTION BATCH QC: DATE FORMATTING ===========================
 def format_inspection_datetimes(inspection):
     """Format datetime fields for display. The DB already stores Manila time."""
-    for field in ("inspected_at", "voided_at"):
+    for field in ("inspected_at", "voided_at", "void_requested_at"):
         value = inspection.get(field)
         inspection[field] = value.strftime("%Y-%m-%d %I:%M %p") if value else None
+    # Void-request state for the role-aware void button.
+    inspection["void_requested"] = inspection.get("void_request_by_user_id") is not None
+    # Role "User" may only request a void on their own inspections.
+    inspection["own_inspection"] = (
+        inspection.get("inspected_by_user_id") == current_user.id
+    )
+    # An inspection with a re-inspection can no longer be void-requested.
+    inspection["reinspected"] = inspection.get("reinspection_qc_id") is not None
     return inspection
 
 
@@ -178,6 +186,12 @@ def list_production_batch_qc(production_batch_id):
 
     rejection_count_scalar = func.coalesce(rejection_count.c.rejection_count, 0)
 
+    void_request_user = aliased(models.User)
+    void_request_worker = aliased(models.Worker)
+    reinspected = aliased(models.ProductionBatchQC)
+    reinspected_user = aliased(models.User)
+    reinspected_worker = aliased(models.Worker)
+
     # Fetch all inspections for this batch. Row counts per batch are small,
     # so filter/sort/pagination are handled client-side by Tabulator.
     inspection_stmt = (
@@ -187,6 +201,8 @@ def list_production_batch_qc(production_batch_id):
             models.ProductionBatchQC.purchase_order_item_id,
             models.ProductionBatchQC.inspected_by_user_id,
             models.ProductionBatchQC.reinspection_qc_id,
+            models.ProductionBatchQC.void_request_by_user_id,
+            models.ProductionBatchQC.void_request_reason,
             models.ProductionBatchQC.voided_by_user_id,
             models.ProductionBatchQC.code,
             models.ProductionBatchQC.stage,
@@ -208,6 +224,11 @@ def list_production_batch_qc(production_batch_id):
             ).label("voided_by"),
             models.ProductionBatchQC.voided_at,
             models.ProductionBatchQC.void_reason,
+            func.coalesce(
+                void_request_worker.first_name + ' ' + void_request_worker.last_name,
+                void_request_user.username,
+            ).label("void_requested_by"),
+            models.ProductionBatchQC.void_requested_at,
         ).outerjoin(
             rejection_count,
             rejection_count.c.rej_id == models.ProductionBatchQC.id
@@ -229,6 +250,12 @@ def list_production_batch_qc(production_batch_id):
         ).outerjoin(
             voided_worker,
             voided_user.worker_id == voided_worker.id
+        ).outerjoin(
+            void_request_user,
+            models.ProductionBatchQC.void_request_by_user_id == void_request_user.id
+        ).outerjoin(
+            void_request_worker,
+            void_request_user.worker_id == void_request_worker.id
         ).outerjoin(
             models.PurchaseOrderItem,
             models.PurchaseOrderItem.id == models.ProductionBatchQC.purchase_order_item_id

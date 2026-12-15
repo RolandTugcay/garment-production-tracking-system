@@ -116,10 +116,12 @@
                         </div>
 
                         <div class="card-body">
-                            <div class="fs-7" id="table-inspection" name="inspection_table" data-inspections='{{ inspections | tojson }}'></div>
+                            <div class="fs-7" id="table-inspection" name="inspection_table"
+                                data-inspections='{{ inspections | tojson }}'
+                                data-user-role="{{ current_user.role }}"
+                            ></div>
+                            </div>
                         </div>
-
-                    </div>
 
                     <!--begin::Batch View More Canvas -->
                     <div class="offcanvas offcanvas-end"
@@ -273,6 +275,126 @@
                     </div>
                     <!--end::Batch View More Canvas -->
 
+                    <!--begin::Void Inspection Confirm-->
+                    <div class="modal fade"
+                        id="modal-void-inspection"
+                        tabindex="-1"
+                        aria-labelledby="modal-void-inspection-label"
+                        aria-hidden="true"
+                    >
+                        <div class="modal-dialog">
+                            <div class="modal-content">
+                                <form id="void-inspection-form"
+                                    method="POST"
+                                    data-void-url-base=""
+                                >
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title fs-6" id="modal-void-inspection-label">
+                                            Void inspection <span id="modal-void-inspection-code"></span>?
+                                        </h5>
+                                        <button type="button"
+                                                class="btn-close"
+                                                data-bs-dismiss="modal"
+                                                aria-label="Close">
+                                        </button>
+                                    </div>
+                                    <div class="modal-body fs-7">
+                                        <div class="alert alert-warning" role="alert">
+                                            Approving will mark the inspection as voided along with its rejections.
+                                        </div>
+                                        <div class="mb-3 pt-1">
+                                            <label class="form-label fs-7">Void requested by</label>
+                                            <input type="text"
+                                                class="form-control fs-7"
+                                                id="void-requested-by"
+                                                name="void_requested_by"
+                                                readonly
+                                                disabled
+                                            >
+                                        </div>
+                                        <div class="mb-3 pt-1" id="modal-void-rejection-request-at-group">
+                                            <label class="form-label fs-7">Void requested at</label>
+                                            <input type="text"
+                                                class="form-control fs-7"
+                                                id="void-requested-at"
+                                                name="void_requested_at"
+                                                readonly
+                                                disabled
+                                            >
+                                        </div>
+                                        <div class="mb-3">
+                                            {# Role "Manager": disabled, shows the requester's reason which is
+                                               also submitted as the final void reason (read-only approval). #}
+                                            <label class="form-label fs-7">Void reason</label>
+                                            <textarea id="modal-void-inspection-request-reason"
+                                                class="form-control fs-7"
+                                                maxlength="255"
+                                                style="min-height: 3.5rem;"
+                                                disabled
+                                                readonly
+                                            ></textarea>
+                                        </div>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                         <button type="submit"
+                                            class="btn btn-secondary"
+                                            id="modal-void-inspection-reject"
+                                            name="modal_void_inspection_reject"
+                                            {% if current_user.role != 'Manager' %}hidden{% endif %}>Reject Request</button>
+                                        <button type="submit" class="btn btn-danger">Approve Void</button>
+                                    </div>
+                                </form>
+
+                            </div>
+                        </div>
+                    </div>
+                    <!--end::Void Inspection Confirm-->
+
+                    <!--begin::Void Inspection Request (role "User")-->
+                    <div class="modal fade"
+                        id="modal-void-request"
+                        tabindex="-1"
+                        aria-labelledby="modal-void-request-label"
+                        aria-hidden="true"
+                    >
+                        <div class="modal-dialog">
+                            <div class="modal-content">
+                                <form id="void-request-form" method="POST" action="">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title fs-6" id="modal-void-request-label">
+                                            Void inspection <span id="modal-void-request-code"></span>?
+                                        </h5>
+                                        <button type="button"
+                                                class="btn-close"
+                                                data-bs-dismiss="modal"
+                                                aria-label="Close">
+                                        </button>
+                                    </div>
+                                    <div class="modal-body fs-7">
+                                        <div class="alert alert-info" role="alert">
+                                            A manager will review and approve this void request.
+                                        </div>
+                                        <label for="modal-void-request-reason" class="form-label fs-7 pt-2">Void request reason</label>
+                                        <textarea class="form-control fs-7"
+                                                id="modal-void-request-reason"
+                                                name="void_request_reason"
+                                                maxlength="255"
+                                                required
+                                        ></textarea>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                        <button type="submit" class="btn btn-danger">Send Request</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    <!--end::Void Inspection Request-->
+
                 </div>
                 <!--end::Container-->
             </div>
@@ -296,11 +418,7 @@
         {% include 'script.html' %}
         <!--end::Script-->
 
-        
-        <script src="{{ url_for('static', filename='js/page-production-batch-qc.js') }}" defer>
-        </script>
-
-        <script src="{{ url_for('static', filename='js/page-production-batch-qc-data.js') }}" defer></script>
+        <script src="{{ url_for('static', filename='js/page-production-batch-qc.js') }}" defer></script>
 
     </body>
     <!--end::Body-->

@@ -15,6 +15,7 @@ from flask import (
 from flask_login import current_user, login_required
 from pathlib import Path
 from datetime import datetime
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 
@@ -49,17 +50,48 @@ def build_rejection_code(rejection_id):
 #=========================== FORM CONTEXT HELPERS ===========================
 #Purchase order items
 def load_po_items_for_batch(batch):
-    """Return the purchase order items (color/size lines) of the batch's purchase order."""
-    return db.session.execute(
+    """Return aggregated purchase order items for the batch's PO with voided_at IS NULL in WHERE."""
+    if not batch or batch.purchase_order_id is None:
+        return []
+
+    inspected_expr = func.coalesce(func.sum(models.ProductionBatchQC.quantity), 0)
+    inspected_qty = inspected_expr.label("inspected_qty")
+    rem_qty = (models.PurchaseOrderItem.quantity - inspected_expr).label("rem_qty")
+
+    stmt = (
         db.select(
-            models.PurchaseOrderItem
-        ).where(
-            models.PurchaseOrderItem.purchase_order_id == batch.purchase_order_id
-        ).order_by(
-            models.PurchaseOrderItem.color.asc(),
-            models.PurchaseOrderItem.size.asc(),
+            models.PurchaseOrderItem.id,
+            models.PurchaseOrderItem.style_name,
+            models.PurchaseOrderItem.color,
+            models.PurchaseOrderItem.code,
+            models.PurchaseOrderItem.size,
+            models.PurchaseOrderItem.quantity.label("po_item_qty"),
+            inspected_qty,
+            rem_qty,
         )
-    ).scalars().all()
+        .outerjoin(
+            models.ProductionBatchQC,
+            models.PurchaseOrderItem.id == models.ProductionBatchQC.purchase_order_item_id,
+        )
+        .where(
+            models.PurchaseOrderItem.purchase_order_id == batch.purchase_order_id,
+            models.ProductionBatchQC.voided_at.is_(None),
+        )
+        .group_by(
+            models.PurchaseOrderItem.id,
+            models.PurchaseOrderItem.style_name,
+            models.PurchaseOrderItem.color,
+            models.PurchaseOrderItem.code,
+            models.PurchaseOrderItem.size,
+            models.PurchaseOrderItem.quantity,
+        )
+        .order_by(
+            models.PurchaseOrderItem.color,
+            models.PurchaseOrderItem.size,
+        )
+    )
+
+    return db.session.execute(stmt).all()
 
 #Active workers for the rejections table
 def load_active_workers():
@@ -91,6 +123,8 @@ def load_garment_jobs_for_batch(batch):
 def load_rejections_for_inspection(inspection_id):
     voided_by_user = aliased(models.User)
     voided_by_worker = aliased(models.Worker)
+    void_request_by_user = aliased(models.User)
+    void_request_by_worker = aliased(models.Worker)
     rows = db.session.execute(
         db.select(
             models.ProductionBatchQCRejections,
@@ -99,6 +133,9 @@ def load_rejections_for_inspection(inspection_id):
             voided_by_user.username.label('voided_username'),
             voided_by_worker.first_name.label('voided_by_first_name'),
             voided_by_worker.last_name.label('voided_by_last_name'),
+            void_request_by_user.username.label('void_request_username'),
+            void_request_by_worker.first_name.label('void_request_by_first_name'),
+            void_request_by_worker.last_name.label('void_request_by_last_name'),
         ).join(
             models.Worker,
             models.ProductionBatchQCRejections.worker_id == models.Worker.id
@@ -111,6 +148,12 @@ def load_rejections_for_inspection(inspection_id):
         ).outerjoin(
             voided_by_worker,
             voided_by_user.worker_id == voided_by_worker.id
+        ).outerjoin(
+            void_request_by_user,
+            models.ProductionBatchQCRejections.void_request_by_user_id == void_request_by_user.id
+        ).outerjoin(
+            void_request_by_worker,
+            void_request_by_user.worker_id == void_request_by_worker.id
         ).where(
             models.ProductionBatchQCRejections.production_batch_qc_id == inspection_id,
         ).order_by(
@@ -121,7 +164,7 @@ def load_rejections_for_inspection(inspection_id):
     # Flatten into dicts so the template can access voided fields directly
     result = []
     for row in rows:
-        rejection, worker, garment_job, voided_username, voided_first_name, voided_last_name = row
+        rejection, worker, garment_job, voided_username, voided_first_name, voided_last_name, void_request_username, void_request_first_name, void_request_last_name = row
         result.append({
             "rejection": rejection,
             "worker": worker,
@@ -129,8 +172,116 @@ def load_rejections_for_inspection(inspection_id):
             "voided_username": voided_username,
             "voided_by_first_name": voided_first_name,
             "voided_by_last_name": voided_last_name,
+            "void_request_username": void_request_username,
+            "void_request_by_first_name": void_request_first_name,
+            "void_request_by_last_name": void_request_last_name,
         })
     return result
+
+
+def get_parent_inspection_rejection_workers_and_jobs(inspection_id):
+    """Return unique (worker, garment_job) pairs from an inspection's rejections,
+    limited to non-voided rejections (open rejections to be re-inspected)."""
+    rows = db.session.execute(
+        db.select(
+            models.ProductionBatchQCRejections.worker_id,
+            models.ProductionBatchQCRejections.garment_job_id,
+            models.Worker,
+            models.GarmentJob,
+            models.WorkerClass.code.label("worker_class_code"),
+        ).join(
+            models.Worker,
+            models.ProductionBatchQCRejections.worker_id == models.Worker.id
+        ).join(
+            models.GarmentJob,
+            models.ProductionBatchQCRejections.garment_job_id == models.GarmentJob.id
+        ).join(
+            models.WorkerClass,
+            models.Worker.worker_class_id == models.WorkerClass.id
+        ).where(
+            models.ProductionBatchQCRejections.production_batch_qc_id == inspection_id,
+            models.ProductionBatchQCRejections.voided_at.is_(None),
+        ).order_by(
+            models.Worker.code.asc(),
+            models.GarmentJob.sequence_number.asc(),
+        )
+    ).all()
+
+    # Deduplicate by (worker_id, garment_job_id)
+    seen = set()
+    workers = []
+    garment_jobs = []
+    for worker_id, garment_job_id, worker, garment_job, worker_class_code in rows:
+        key = (worker_id, garment_job_id)
+        if key in seen:
+            continue
+        seen.add(key)
+        workers.append((worker, worker_class_code))
+        garment_jobs.append(garment_job)
+    return workers, garment_jobs
+
+
+#=========================== REJECTIONS PAYLOAD VALIDATION ===========================
+def validate_rejections_payload(batch):
+    """Parse and validate the submitted new_rejections JSON payload.
+
+    Returns (validated_rejections, None) on success, or (None, error_message)
+    when the payload is unreadable or one of the rejections fails validation.
+    """
+    try:
+        submitted_rejections = json.loads(request.form.get("new_rejections", "[]"))
+    except (TypeError, json.JSONDecodeError):
+        return None, "The rejections could not be read. Please try again."
+
+    if not isinstance(submitted_rejections, list):
+        return None, "The rejections could not be read. Please try again."
+
+    validated_rejections = []
+    for index, rejection_data in enumerate(submitted_rejections, start=1):
+        if not isinstance(rejection_data, dict):
+            return None, f"Rejection {index} is invalid."
+
+        raw_worker_id = str(rejection_data.get("worker_id") or "").strip()
+        raw_garment_job_id = str(rejection_data.get("garment_job_id") or "").strip()
+        raw_rejection_quantity = str(rejection_data.get("quantity") or "").strip()
+        rejection_notes = str(rejection_data.get("notes") or "").strip() or None
+
+        if not raw_worker_id or not raw_garment_job_id or not raw_rejection_quantity:
+            return None, f"Rejection {index} needs a worker, job, and quantity."
+
+        try:
+            worker_id = int(raw_worker_id)
+            garment_job_id = int(raw_garment_job_id)
+            rejection_quantity = int(raw_rejection_quantity)
+        except ValueError:
+            return None, f"Rejection {index} has an invalid worker, job, or quantity."
+
+        if db.session.get(models.Worker, worker_id) is None:
+            return None, f"Rejection {index} has an invalid worker."
+
+        garment_job = db.session.get(models.GarmentJob, garment_job_id)
+        if (
+            garment_job is None
+            or garment_job.garment_type_id != batch.garment_type_id
+        ):
+            return None, f"Rejection {index} has an invalid job for this batch."
+
+        if rejection_quantity < 1:
+            return None, f"Rejection {index} quantity must be at least 1."
+
+        if rejection_notes and len(rejection_notes) > 255:
+            return None, f"Rejection {index} notes cannot exceed 255 characters."
+
+        validated_rejections.append(
+            {
+                "worker_id": worker_id,
+                "garment_job_id": garment_job_id,
+                "quantity": rejection_quantity,
+                "notes": rejection_notes,
+            }
+        )
+
+    return validated_rejections, None
 
 
 #=========================== INITIALIZE FORM (NEW INSPECTION) ===========================
@@ -273,70 +424,10 @@ def save_new_inspection(production_batch_id):
         return redirect(list_url)
 
     # --- Submitted rejections (bulk insert payload, may be empty) ---
-    try:
-        submitted_rejections = json.loads(request.form.get("new_rejections", "[]"))
-    except (TypeError, json.JSONDecodeError):
-        flash("The rejections could not be read. Please try again.", "danger")
+    validated_rejections, rejection_error = validate_rejections_payload(batch)
+    if rejection_error is not None:
+        flash(rejection_error, "danger")
         return redirect(list_url)
-
-    if not isinstance(submitted_rejections, list):
-        flash("The rejections could not be read. Please try again.", "danger")
-        return redirect(list_url)
-
-    # Validate each rejection before creating anything.
-    validated_rejections = []
-    for index, rejection_data in enumerate(submitted_rejections, start=1):
-        if not isinstance(rejection_data, dict):
-            flash(f"Rejection {index} is invalid.", "danger")
-            return redirect(list_url)
-
-        raw_worker_id = str(rejection_data.get("worker_id") or "").strip()
-        raw_garment_job_id = str(rejection_data.get("garment_job_id") or "").strip()
-        raw_rejection_quantity = str(rejection_data.get("quantity") or "").strip()
-        rejection_notes = str(rejection_data.get("notes") or "").strip() or None
-
-        if not raw_worker_id or not raw_garment_job_id or not raw_rejection_quantity:
-            flash(
-                f"Rejection {index} needs a worker, job, and quantity.", "danger"
-            )
-            return redirect(list_url)
-
-        try:
-            worker_id = int(raw_worker_id)
-            garment_job_id = int(raw_garment_job_id)
-            rejection_quantity = int(raw_rejection_quantity)
-        except ValueError:
-            flash(f"Rejection {index} has an invalid worker, job, or quantity.", "danger")
-            return redirect(list_url)
-
-        if db.session.get(models.Worker, worker_id) is None:
-            flash(f"Rejection {index} has an invalid worker.", "danger")
-            return redirect(list_url)
-
-        garment_job = db.session.get(models.GarmentJob, garment_job_id)
-        if (
-            garment_job is None
-            or garment_job.garment_type_id != batch.garment_type_id
-        ):
-            flash(f"Rejection {index} has an invalid job for this batch.", "danger")
-            return redirect(list_url)
-
-        if rejection_quantity < 1:
-            flash(f"Rejection {index} quantity must be at least 1.", "danger")
-            return redirect(list_url)
-
-        if rejection_notes and len(rejection_notes) > 255:
-            flash(f"Rejection {index} notes cannot exceed 255 characters.", "danger")
-            return redirect(list_url)
-
-        validated_rejections.append(
-            {
-                "worker_id": worker_id,
-                "garment_job_id": garment_job_id,
-                "quantity": rejection_quantity,
-                "notes": rejection_notes,
-            }
-        )
 
     # Rejection quantities may not exceed the inspected quantity.
     total_rejected = sum(r["quantity"] for r in validated_rejections)
@@ -421,13 +512,360 @@ def save_new_inspection(production_batch_id):
     return redirect(list_url)
 
 
-#=========================== VOID REJECTION ===========================
+#=========================== REINSPECTION HELPERS ===========================
+def get_open_rejected_quantity(inspection_id):
+    """Total non-voided rejected quantity for an inspection."""
+    return db.session.scalar(
+        db.select(
+            func.coalesce(func.sum(models.ProductionBatchQCRejections.quantity), 0)
+        ).where(
+            models.ProductionBatchQCRejections.production_batch_qc_id == inspection_id,
+            models.ProductionBatchQCRejections.voided_at.is_(None),
+        )
+    )
+
+
+def redirect_for_batch(batch):
+    return url_for(
+        "production_batch_qc.list_production_batch_qc",
+        production_batch_id=batch.id,
+    )
+
+
+#=========================== REINSPECTION (FORM) ===========================
+@production_batch_qc_form_bp.get("/inspections/<int:inspection_id>/reinspect")
+@login_required
+def reinspect_form(inspection_id):
+    """Render the QC form as a re-inspection of the given inspection.
+
+    The form behaves like a new inspection with control changes: the PO item
+    is locked to the parent's color — size line, and the quantity is locked to
+    the parent's open (non-voided) rejected quantity.
+    """
+    parent = db.session.get(models.ProductionBatchQC, inspection_id)
+    if parent is None:
+        abort(404)
+
+    batch = db.session.get(models.ProductionBatch, parent.production_batch_id)
+    if batch is None:
+        abort(404)
+
+    list_url = redirect_for_batch(batch)
+
+    # A voided inspection cannot be re-inspected.
+    if parent.voided_at is not None:
+        flash("A voided inspection cannot be re-inspected.", "danger")
+        return redirect(list_url)
+
+    # An inspection can only be re-inspected once.
+    if parent.reinspection_qc_id is not None:
+        flash("This inspection has already been re-inspected.", "danger")
+        return redirect(list_url)
+
+    rejected_qty = get_open_rejected_quantity(parent.id)
+    if rejected_qty < 1:
+        flash("This inspection has no open rejections to re-inspect.", "danger")
+        return redirect(list_url)
+
+    po_items = load_po_items_for_batch(batch)
+
+    # For reinspection, limit workers and garment jobs to those used in the
+    # parent inspection's open (non-voided) rejections.
+    reinspection_workers, reinspection_garment_jobs = get_parent_inspection_rejection_workers_and_jobs(parent.id)
+
+    # Garment type image for the batch summary (batch.image falls back to it).
+    garment_type_image = db.session.scalar(
+        db.select(models.GarmentType.image).where(
+            models.GarmentType.id == batch.garment_type_id
+        )
+    )
+
+    return render_template(
+        "production-batch-qc-form.html",
+        batch=batch,
+        inspection=None,
+        rejections=[],
+        reinspection={
+            "parent": parent,
+            "po_item_id": parent.purchase_order_item_id,
+            "rejected_qty": rejected_qty,
+        },
+        po_items=po_items,
+        workers=reinspection_workers,
+        garment_jobs=reinspection_garment_jobs,
+        garment_type_image=garment_type_image,
+    )
+
+
+#=========================== REINSPECTION (SAVE) ===========================
+@production_batch_qc_form_bp.post("/inspections/<int:inspection_id>/reinspect")
+@login_required
+def save_reinspection(inspection_id):
+    """Insert the re-inspection with its submitted rejections and link it to
+    the parent inspection via reinspection_qc_id."""
+    parent = db.session.get(models.ProductionBatchQC, inspection_id)
+    if parent is None:
+        abort(404)
+
+    batch = db.session.get(models.ProductionBatch, parent.production_batch_id)
+    if batch is None:
+        abort(404)
+
+    list_url = redirect_for_batch(batch)
+
+    # A voided inspection cannot be re-inspected.
+    if parent.voided_at is not None:
+        flash("A voided inspection cannot be re-inspected.", "danger")
+        return redirect(list_url)
+
+    # An inspection can only be re-inspected once.
+    if parent.reinspection_qc_id is not None:
+        flash("This inspection has already been re-inspected.", "danger")
+        return redirect(list_url)
+
+    rejected_qty = get_open_rejected_quantity(parent.id)
+    if rejected_qty < 1:
+        flash("This inspection has no open rejections to re-inspect.", "danger")
+        return redirect(list_url)
+
+    # --- Inspection field validation ---
+    raw_stage = (request.form.get("stage") or "").strip()
+    notes = (request.form.get("notes") or "").strip() or None
+
+    if raw_stage not in ("Internal", "External"):
+        flash("A valid stage is required.", "danger")
+        return redirect(list_url)
+
+    if notes and len(notes) > 255:
+        flash("Notes cannot exceed 255 characters.", "danger")
+        return redirect(list_url)
+
+    # The PO item and quantity are fixed by the parent inspection (their form
+    # fields are disabled and therefore not submitted): the re-inspection
+    # covers the parent's color — size line and its open rejected quantity.
+    purchase_order_item_id = parent.purchase_order_item_id
+    quantity = rejected_qty
+
+    # --- Submitted rejections (bulk insert payload, may be empty) ---
+    validated_rejections, rejection_error = validate_rejections_payload(batch)
+    if rejection_error is not None:
+        flash(rejection_error, "danger")
+        return redirect(list_url)
+
+    # Rejection quantities may not exceed the re-inspected quantity.
+    total_rejected = sum(r["quantity"] for r in validated_rejections)
+    if total_rejected > quantity:
+        flash(
+            "The total rejected quantity cannot exceed the re-inspected quantity.",
+            "danger",
+        )
+        return redirect(list_url)
+
+    # --- Insert as a single transaction ---
+    # The codes embed the row ids, so rows are flushed first to get their
+    # database-assigned ids, then their codes are set — all before commit.
+    inspection = models.ProductionBatchQC(
+        production_batch_id=batch.id,
+        inspected_by_user_id=current_user.id,
+        purchase_order_item_id=purchase_order_item_id,
+        stage=raw_stage,
+        type="Reinspection",
+        quantity=quantity,
+        notes=notes,
+        inspected_at=datetime.now(),
+    )
+    db.session.add(inspection)
+    db.session.flush()  # assigns inspection.id
+
+    inspection_code = build_inspection_code(inspection.id)
+    inspection.code = inspection_code
+
+    new_rejections = []
+    for rejection_data in validated_rejections:
+        new_rejections.append(models.ProductionBatchQCRejections(
+            production_batch_qc_id=inspection.id,
+            worker_id=rejection_data["worker_id"],
+            garment_job_id=rejection_data["garment_job_id"],
+            quantity=rejection_data["quantity"],
+            notes=rejection_data["notes"],
+        ))
+    db.session.add_all(new_rejections)
+    db.session.flush()  # assigns each rejection.id
+
+    for rejection in new_rejections:
+        rejection.code = build_rejection_code(rejection.id)
+
+    try:
+        # Link the parent inspection to this re-inspection.
+        parent_old_values = snapshot_record(parent)
+        parent.reinspection_qc_id = inspection.id
+        write_audit_log(
+            db=db,
+            record=parent,
+            action="UPDATE",
+            old_values=parent_old_values,
+            new_values=snapshot_record(parent),
+            change_summary=f"Inspection {parent.code} re-inspected by {inspection_code}",
+        )
+
+        write_audit_log(
+            db=db,
+            record=inspection,
+            action="CREATE",
+            old_values=None,
+            new_values=snapshot_record(inspection),
+            change_summary=f"Reinspection {inspection_code} added to batch {batch.code}",
+        )
+        for rejection in new_rejections:
+            write_audit_log(
+                db=db,
+                record=rejection,
+                action="CREATE",
+                old_values=None,
+                new_values=snapshot_record(rejection),
+                change_summary=f"Rejection {rejection.code} added to reinspection {inspection_code}",
+            )
+        db.session.commit()
+        flash("Reinspection saved successfully.", "success")
+    except IntegrityError as error:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Integrity error saving reinspection of inspection %s", inspection_id
+        )
+        flash(
+            "Could not save the reinspection because a database constraint was violated.",
+            "danger",
+        )
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Failed to save reinspection of inspection %s", inspection_id
+        )
+        flash("Could not save the reinspection.", "danger")
+
+    return redirect(list_url)
+
+
+#=========================== VOID REJECTION: REQUEST (ROLE "USER") / DIRECT VOID (MANAGER OWN) ===========================
+@production_batch_qc_form_bp.post(
+    "/inspections/<int:inspection_id>/rejections/<int:rejection_id>/request-void"
+)
+@login_required
+def request_void_rejection(inspection_id, rejection_id):
+    """Role "User": flag a persisted rejection for void approval by a Manager.
+    Role "Manager" on their own inspection: void directly (no pending state)."""
+    inspection = db.session.get(models.ProductionBatchQC, inspection_id)
+    if inspection is None:
+        abort(404)
+
+    rejection = db.session.execute(
+        db.select(models.ProductionBatchQCRejections).where(
+            models.ProductionBatchQCRejections.id == rejection_id,
+            models.ProductionBatchQCRejections.production_batch_qc_id == inspection_id,
+        )
+    ).scalar_one_or_none()
+    if rejection is None:
+        abort(404)
+
+    form_url = url_for(
+        "production_batch_qc_form.initialize_form", inspection_id=inspection_id
+    )
+
+    # A voided rejection cannot be requested for voiding.
+    if rejection.voided_at is not None:
+        flash("This rejection has already been voided.", "danger")
+        return redirect(form_url)
+
+    # Users may only request voids on their own inspections.
+    if current_user.role == "User" and inspection.inspected_by_user_id != current_user.id:
+        flash("You can only request a void on your own inspections.", "danger")
+        return redirect(form_url)
+
+    # Managers can only void their own inspections directly; they cannot
+    # request voids on other users' inspections.
+    if current_user.role == "Manager" and inspection.inspected_by_user_id != current_user.id:
+        flash("Managers can only void their own inspections directly.", "danger")
+        return redirect(form_url)
+
+    # An inspection that already has a re-inspection cannot be void-requested.
+    if inspection.reinspection_qc_id is not None:
+        flash("This inspection has already been re-inspected and cannot be voided.", "danger")
+        return redirect(form_url)
+
+    # A pending request cannot be duplicated.
+    if rejection.void_request_by_user_id is not None:
+        flash("A void request for this rejection is already pending approval.", "danger")
+        return redirect(form_url)
+
+    raw_void_request_reason = (request.form.get("void_request_reason") or "").strip()
+    if not raw_void_request_reason:
+        flash("A void request reason is required.", "danger")
+        return redirect(form_url)
+    if len(raw_void_request_reason) > 255:
+        flash("The void request reason cannot exceed 255 characters.", "danger")
+        return redirect(form_url)
+
+    try:
+        old_values = snapshot_record(rejection)
+
+        if current_user.role == "Manager":
+            # Manager on their own inspection: void directly
+            rejection.voided_by_user_id = current_user.id
+            rejection.voided_at = datetime.now()
+            rejection.void_reason = raw_void_request_reason
+            write_audit_log(
+                db=db,
+                record=rejection,
+                action="UPDATE",
+                old_values=old_values,
+                new_values=snapshot_record(rejection),
+                change_summary=f"Rejection {rejection.code} voided by manager on inspection {inspection.code}",
+            )
+            db.session.commit()
+            flash("Rejection voided successfully.", "success")
+        else:
+            # User: create void request for manager approval
+            rejection.void_request_by_user_id = current_user.id
+            rejection.void_request_reason = raw_void_request_reason
+            rejection.void_requested_at = datetime.now()
+            write_audit_log(
+                db=db,
+                record=rejection,
+                action="UPDATE",
+                old_values=old_values,
+                new_values=snapshot_record(rejection),
+                change_summary=f"Void requested for rejection {rejection.code} on inspection {inspection.code}",
+            )
+            db.session.commit()
+            flash("Void request submitted. A manager will need to approve it.", "success")
+
+    except IntegrityError:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Integrity error requesting void for rejection %s", rejection_id
+        )
+        flash(
+            "Could not submit the void request because a database constraint was violated.",
+            "danger",
+        )
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Failed to request void for rejection %s", rejection_id
+        )
+        flash("Could not submit the void request.", "danger")
+
+    return redirect(form_url)
+
+
+#=========================== VOID REJECTION: APPROVE (ROLE "MANAGER") ===========================
 @production_batch_qc_form_bp.post(
     "/inspections/<int:inspection_id>/rejections/<int:rejection_id>/void"
 )
 @login_required
 def void_rejection(inspection_id, rejection_id):
-    """Mark a persisted rejection as voided with the reason from the modal."""
+    """Role "Manager": approve a pending void request — mark a persisted
+    rejection as voided with the reason from the modal."""
     inspection = db.session.get(models.ProductionBatchQC, inspection_id)
     if inspection is None:
         abort(404)
@@ -444,6 +882,25 @@ def void_rejection(inspection_id, rejection_id):
     # A voided rejection cannot be voided again.
     if rejection.voided_at is not None:
         flash("This rejection has already been voided.", "danger")
+        return redirect(
+            url_for(
+                "production_batch_qc_form.initialize_form",
+                inspection_id=inspection_id,
+            )
+        )
+
+    # Only Managers approve; a void request must be pending.
+    if current_user.role != "Manager":
+        flash("Only a manager can approve a void request.", "danger")
+        return redirect(
+            url_for(
+                "production_batch_qc_form.initialize_form",
+                inspection_id=inspection_id,
+            )
+        )
+
+    if current_user.role != "Manager" and rejection.void_request_by_user_id is None:
+        flash("No void request is pending for this rejection.", "danger")
         return redirect(
             url_for(
                 "production_batch_qc_form.initialize_form",
@@ -488,7 +945,7 @@ def void_rejection(inspection_id, rejection_id):
         )
         db.session.commit()
         flash("Rejection voided successfully.", "success")
-        
+
     except IntegrityError:
         db.session.rollback()
         current_app.logger.exception(
@@ -504,3 +961,391 @@ def void_rejection(inspection_id, rejection_id):
         flash("Could not void the rejection.", "danger")
 
     return redirect(form_url)
+
+
+#=========================== VOID REJECTION: REJECT (ROLE "MANAGER") ===========================
+@production_batch_qc_form_bp.post(
+    "/inspections/<int:inspection_id>/rejections/<int:rejection_id>/reject-void"
+)
+@login_required
+def reject_void_rejection(inspection_id, rejection_id):
+    """Role "Manager": reject a pending void request — clear the request
+    fields and return the rejection to its active state."""
+    inspection = db.session.get(models.ProductionBatchQC, inspection_id)
+    if inspection is None:
+        abort(404)
+
+    rejection = db.session.execute(
+        db.select(models.ProductionBatchQCRejections).where(
+            models.ProductionBatchQCRejections.id == rejection_id,
+            models.ProductionBatchQCRejections.production_batch_qc_id == inspection_id,
+        )
+    ).scalar_one_or_none()
+    if rejection is None:
+        abort(404)
+
+    # A voided rejection cannot have its void request rejected (it's already voided).
+    if rejection.voided_at is not None:
+        flash("This rejection has already been voided.", "danger")
+        return redirect(
+            url_for(
+                "production_batch_qc_form.initialize_form",
+                inspection_id=inspection_id,
+            )
+        )
+
+    # Only Managers can reject void requests.
+    if current_user.role != "Manager":
+        flash("Only a manager can reject a void request.", "danger")
+        return redirect(
+            url_for(
+                "production_batch_qc_form.initialize_form",
+                inspection_id=inspection_id,
+            )
+        )
+
+    # A void request must be pending to be rejected.
+    if rejection.void_request_by_user_id is None:
+        flash("No void request is pending for this rejection.", "danger")
+        return redirect(
+            url_for(
+                "production_batch_qc_form.initialize_form",
+                inspection_id=inspection_id,
+            )
+        )
+
+    form_url = url_for(
+        "production_batch_qc_form.initialize_form", inspection_id=inspection_id
+    )
+
+    try:
+        old_values = snapshot_record(rejection)
+        rejection.void_request_by_user_id = None
+        rejection.void_request_reason = None
+        rejection.void_requested_at = None
+        write_audit_log(
+            db=db,
+            record=rejection,
+            action="UPDATE",
+            old_values=old_values,
+            new_values=snapshot_record(rejection),
+            change_summary=f"Void request rejected for rejection {rejection.code} on inspection {inspection.code}",
+        )
+        db.session.commit()
+        flash("Void request rejected. The rejection remains active.", "success")
+
+    except IntegrityError:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Integrity error rejecting void request for rejection %s", rejection_id
+        )
+        flash(
+            "Could not reject the void request because a database constraint was violated.",
+            "danger",
+        )
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Failed to reject void request for rejection %s", rejection_id
+        )
+        flash("Could not reject the void request.", "danger")
+
+    return redirect(form_url)
+
+
+#=========================== VOID INSPECTION ===========================
+@production_batch_qc_form_bp.post("/inspections/<int:inspection_id>/request-void")
+@login_required
+def request_void_inspection(inspection_id):
+    """Role "User": flag an inspection for void approval by a Manager.
+    Role "Manager" on their own inspection: void directly (no pending state)."""
+    inspection = db.session.get(models.ProductionBatchQC, inspection_id)
+    if inspection is None:
+        abort(404)
+
+    batch = db.session.get(models.ProductionBatch, inspection.production_batch_id)
+    if batch is None:
+        abort(404)
+
+    list_url = url_for(
+        "production_batch_qc.list_production_batch_qc",
+        production_batch_id=batch.id,
+    )
+
+    # A voided inspection cannot be requested for voiding.
+    if inspection.voided_at is not None:
+        flash("This inspection has already been voided.", "danger")
+        return redirect(list_url)
+
+    # Users may only request voids on their own inspections.
+    if current_user.role == "User" and inspection.inspected_by_user_id != current_user.id:
+        flash("You can only request a void on your own inspections.", "danger")
+        return redirect(list_url)
+
+    # Managers can only void their own inspections directly; they cannot
+    # request voids on other users' inspections.
+    if current_user.role == "Manager" and inspection.inspected_by_user_id != current_user.id:
+        flash("Managers can only void their own inspections directly.", "danger")
+        return redirect(list_url)
+
+    # An inspection that already has a re-inspection cannot be void-requested.
+    if inspection.reinspection_qc_id is not None:
+        flash("This inspection has already been re-inspected and cannot be voided.", "danger")
+        return redirect(list_url)
+
+    # A pending request cannot be duplicated (only relevant for Users).
+    if inspection.void_request_by_user_id is not None:
+        flash("A void request for this inspection is already pending approval.", "danger")
+        return redirect(list_url)
+
+    raw_void_request_reason = (request.form.get("void_request_reason") or "").strip()
+    if not raw_void_request_reason:
+        flash("A void request reason is required.", "danger")
+        return redirect(list_url)
+    if len(raw_void_request_reason) > 255:
+        flash("The void request reason cannot exceed 255 characters.", "danger")
+        return redirect(list_url)
+
+    try:
+        old_values = snapshot_record(inspection)
+
+        if current_user.role == "Manager":
+            # Manager on their own inspection: void directly (cascades to rejections)
+            inspection.voided_by_user_id = current_user.id
+            inspection.voided_at = datetime.now()
+            inspection.void_reason = raw_void_request_reason
+            write_audit_log(
+                db=db,
+                record=inspection,
+                action="UPDATE",
+                old_values=old_values,
+                new_values=snapshot_record(inspection),
+                change_summary=f"Inspection {inspection.code} voided by manager on batch {batch.code}",
+            )
+
+            # Cascade: void every rejection on this inspection that is not already voided.
+            open_rejections = db.session.scalars(
+                db.select(models.ProductionBatchQCRejections).where(
+                    models.ProductionBatchQCRejections.production_batch_qc_id == inspection.id,
+                    models.ProductionBatchQCRejections.voided_at.is_(None),
+                )
+            ).all()
+
+            for rejection in open_rejections:
+                rejection_old_values = snapshot_record(rejection)
+                rejection.voided_by_user_id = current_user.id
+                rejection.voided_at = inspection.voided_at
+                rejection.void_reason = raw_void_request_reason
+                write_audit_log(
+                    db=db,
+                    record=rejection,
+                    action="UPDATE",
+                    old_values=rejection_old_values,
+                    new_values=snapshot_record(rejection),
+                    change_summary=(
+                        f"Rejection {rejection.code} voided with inspection {inspection.code}"
+                    ),
+                )
+
+            db.session.commit()
+            flash("Inspection voided successfully.", "success")
+        else:
+            # User: create void request for manager approval
+            inspection.void_request_by_user_id = current_user.id
+            inspection.void_request_reason = raw_void_request_reason
+            inspection.void_requested_at = datetime.now()
+            write_audit_log(
+                db=db,
+                record=inspection,
+                action="UPDATE",
+                old_values=old_values,
+                new_values=snapshot_record(inspection),
+                change_summary=f"Void requested for inspection {inspection.code} on batch {batch.code}",
+            )
+            db.session.commit()
+            flash("Void request submitted. A manager will need to approve it.", "success")
+
+    except IntegrityError:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Integrity error requesting void for inspection %s", inspection_id
+        )
+        flash(
+            "Could not submit the void request because a database constraint was violated.",
+            "danger",
+        )
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Failed to request void for inspection %s", inspection_id
+        )
+        flash("Could not submit the void request.", "danger")
+
+    return redirect(list_url)
+
+
+@production_batch_qc_form_bp.post("/inspections/<int:inspection_id>/void")
+@login_required
+def void_inspection(inspection_id):
+    """Role "Manager": approve a pending void request — mark the inspection,
+    and all of its non-voided rejections, as voided."""
+    inspection = db.session.get(models.ProductionBatchQC, inspection_id)
+    if inspection is None:
+        abort(404)
+
+    batch = db.session.get(models.ProductionBatch, inspection.production_batch_id)
+    if batch is None:
+        abort(404)
+
+    list_url = url_for(
+        "production_batch_qc.list_production_batch_qc",
+        production_batch_id=batch.id,
+    )
+
+    # A voided inspection cannot be voided again.
+    if inspection.voided_at is not None:
+        flash("This inspection has already been voided.", "danger")
+        return redirect(list_url)
+
+    # Only Managers approve; a void request must be pending.
+    if current_user.role != "Manager":
+        flash("Only a manager can approve a void request.", "danger")
+        return redirect(list_url)
+
+    if inspection.void_request_by_user_id is None:
+        flash("No void request is pending for this inspection.", "danger")
+        return redirect(list_url)
+
+    raw_void_reason = (request.form.get("void_reason") or "").strip()
+    if not raw_void_reason:
+        flash("A void reason is required.", "danger")
+        return redirect(list_url)
+    if len(raw_void_reason) > 255:
+        flash("The void reason cannot exceed 255 characters.", "danger")
+        return redirect(list_url)
+
+    try:
+        old_values = snapshot_record(inspection)
+        inspection.voided_by_user_id = current_user.id
+        inspection.voided_at = datetime.now()
+        inspection.void_reason = raw_void_reason
+        write_audit_log(
+            db=db,
+            record=inspection,
+            action="UPDATE",
+            old_values=old_values,
+            new_values=snapshot_record(inspection),
+            change_summary=f"Inspection {inspection.code} voided on batch {batch.code}",
+        )
+
+        # Cascade: void every rejection on this inspection that is not already voided.
+        open_rejections = db.session.scalars(
+            db.select(models.ProductionBatchQCRejections).where(
+                models.ProductionBatchQCRejections.production_batch_qc_id == inspection.id,
+                models.ProductionBatchQCRejections.voided_at.is_(None),
+            )
+        ).all()
+
+        for rejection in open_rejections:
+            rejection_old_values = snapshot_record(rejection)
+            rejection.voided_by_user_id = current_user.id
+            rejection.voided_at = inspection.voided_at
+            rejection.void_reason = raw_void_reason
+            write_audit_log(
+                db=db,
+                record=rejection,
+                action="UPDATE",
+                old_values=rejection_old_values,
+                new_values=snapshot_record(rejection),
+                change_summary=(
+                    f"Rejection {rejection.code} voided with inspection {inspection.code}"
+                ),
+            )
+
+        db.session.commit()
+        flash("Inspection voided successfully.", "success")
+
+    except IntegrityError:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Integrity error voiding inspection %s", inspection_id
+        )
+        flash(
+            "Could not void the inspection because a database constraint was violated.",
+            "danger",
+        )
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Failed to void inspection %s", inspection_id)
+        flash("Could not void the inspection.", "danger")
+
+    return redirect(list_url)
+
+
+#=========================== VOID INSPECTION: REJECT (ROLE "MANAGER") ===========================
+@production_batch_qc_form_bp.post("/inspections/<int:inspection_id>/reject-void")
+@login_required
+def reject_void_inspection(inspection_id):
+    """Role "Manager": reject a pending void request — clear the request
+    fields and return the inspection to its active state."""
+    inspection = db.session.get(models.ProductionBatchQC, inspection_id)
+    if inspection is None:
+        abort(404)
+
+    batch = db.session.get(models.ProductionBatch, inspection.production_batch_id)
+    if batch is None:
+        abort(404)
+
+    list_url = url_for(
+        "production_batch_qc.list_production_batch_qc",
+        production_batch_id=batch.id,
+    )
+
+    # A voided inspection cannot have its void request rejected (it's already voided).
+    if inspection.voided_at is not None:
+        flash("This inspection has already been voided.", "danger")
+        return redirect(list_url)
+
+    # Only Managers can reject void requests.
+    if current_user.role != "Manager":
+        flash("Only a manager can reject a void request.", "danger")
+        return redirect(list_url)
+
+    # A void request must be pending to be rejected.
+    if inspection.void_request_by_user_id is None:
+        flash("No void request is pending for this inspection.", "danger")
+        return redirect(list_url)
+
+    try:
+        old_values = snapshot_record(inspection)
+        inspection.void_request_by_user_id = None
+        inspection.void_request_reason = None
+        inspection.void_requested_at = None
+        write_audit_log(
+            db=db,
+            record=inspection,
+            action="UPDATE",
+            old_values=old_values,
+            new_values=snapshot_record(inspection),
+            change_summary=f"Void request rejected for inspection {inspection.code} on batch {batch.code}",
+        )
+        db.session.commit()
+        flash("Void request rejected. The inspection remains active.", "success")
+
+    except IntegrityError:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Integrity error rejecting void request for inspection %s", inspection_id
+        )
+        flash(
+            "Could not reject the void request because a database constraint was violated.",
+            "danger",
+        )
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Failed to reject void request for inspection %s", inspection_id
+        )
+        flash("Could not reject the void request.", "danger")
+
+    return redirect(list_url)

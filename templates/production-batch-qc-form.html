@@ -7,6 +7,7 @@
 
 <!--begin::Body-->
 <body class="layout-fixed sidebar-expand-lg bg-body-tertiary">
+{% set reinspect_mode = reinspection is defined and reinspection %}
 <!--begin::App Wrapper-->
 <div class="app-wrapper">
 
@@ -27,7 +28,7 @@
                         <li class="breadcrumb-item"><a href="{{ url_for('index') }}">Home</a></li>
                         <li class="breadcrumb-item"><a href="{{ url_for('production_batch.list_production_batch') }}">Production</a></li>
                         <li class="breadcrumb-item"><a href="{{ url_for('production_batch_qc.list_production_batch_qc', production_batch_id=batch.id) }}">Batch Inspections</a></li>
-                        <li class="breadcrumb-item active" aria-current="page">{{ 'Edit Inspection' if inspection else 'New Inspection' }}</li>
+                        <li class="breadcrumb-item active" aria-current="page">{{ 'View Inspection' if inspection else ('Reinspection' if reinspect_mode else 'New Inspection') }}</li>
                     </ol>
                 </li>
             </ul>
@@ -57,7 +58,7 @@
 
                         <!--begin::Card-->
                         <div class="form-container">
-                            <form action="{{ url_for('production_batch_qc_form.save_new_inspection', production_batch_id=batch.id) }}"
+                            <form action="{{ url_for('production_batch_qc_form.save_reinspection', inspection_id=reinspection.parent.id) if reinspect_mode else url_for('production_batch_qc_form.save_new_inspection', production_batch_id=batch.id) }}"
                                method="POST"
                                enctype="multipart/form-data"
                             >
@@ -68,7 +69,7 @@
 
                                 <!--begin::Card Header-->
                                 <div class="form-header">
-                                    <h1>{{ 'Edit Inspection' if inspection else 'New Inspection' }}</h1>
+                                    <h1>{{ 'View Inspection — ' + inspection.code if inspection else ('Reinspection — ' + reinspection.parent.code if reinspect_mode else 'New Inspection') }}</h1>
                                     <div class="po-status">
                                         <span class="po-status-label">Batch Status:</span>
                                         {% if batch.status == 'Planned' %}
@@ -139,16 +140,6 @@
                                         <div>
                                             <div class="inspect-grid-row-2">
                                                 <div class="mb-3">
-                                                    <label for="inspection-type" class="form-label fs-7">Type</label>
-                                                    <input type="text"
-                                                        class="form-control fs-7"
-                                                        id="inspection-type"
-                                                        name="inspection_type"
-                                                        value="Initial"
-                                                        disabled=""
-                                                    >
-                                                </div>
-                                                <div class="mb-3">
                                                     <label for="inspection-stage" class="form-label fs-7">Stage</label>
                                                     <select class="form-select fs-7" id="inspection-stage" name="stage" required {% if inspection %}disabled{% endif %}>
                                                         {% set qc_stage = inspection.stage if inspection else 'Internal' %}
@@ -156,7 +147,17 @@
                                                         <option value="External" {% if qc_stage == 'External' %}selected{% endif %}>External</option>
                                                     </select>
                                                 </div>
-                                            </div> 
+                                                <div class="mb-3">
+                                                    <label for="inspection-type" class="form-label fs-7">Type</label>
+                                                    <input type="text"
+                                                        class="form-control fs-7"
+                                                        id="inspection-type"
+                                                        name="inspection_type"
+                                                        value="{{ 'Reinspection' if reinspect_mode else inspection.type or 'Initial'}}"
+                                                        disabled=""
+                                                    >
+                                                </div>
+                                            </div>
                                             <div class="inspect-grid-row-2">
                                                 <div class="mb-3">
                                                     <label for="purchase-order-item-id" class="form-label fs-7">Color — Size</label>
@@ -164,16 +165,18 @@
                                                         id="purchase-order-item-id"
                                                         name="purchase_order_item_id"
                                                         required
-                                                        {% if inspection %}disabled{% endif %}>
+                                                        {% if inspection or reinspect_mode %}disabled{% endif %}>
                                                         <option value="">-- No selected --</option>
                                                         {% for item in po_items %}
                                                             <option value="{{ item.id }}"
                                                                 data-item-color="{{ item.color }}"
                                                                 data-item-size="{{ item.size }}"
                                                                 data-item-quantity="{{ item.quantity }}"
-                                                                {% if inspection and inspection.purchase_order_item_id == item.id %}selected{% endif %}
+                                                                data-item-rem-qty="{{ item.rem_qty}}"
+                                                                {% if item.rem_qty == 0 and not reinspect_mode %}disabled{%endif%}
+                                                                {% if (inspection and inspection.purchase_order_item_id == item.id) or (reinspect_mode and reinspection.po_item_id == item.id) %}selected{% endif %}
                                                             >
-                                                                {{ item.color }} — {{ item.size }} (Qty {{ item.quantity }})
+                                                                {{ item.color }} — {{ item.size }} ({{ item.rem_qty }}/{{ item.po_item_qty }})
                                                             </option>
                                                         {% endfor %}
                                                     </select>
@@ -187,8 +190,9 @@
                                                         min="1"
                                                         step="1"
                                                         required
-                                                        {% if inspection %}disabled{% endif %}
-                                                        value="{{ inspection.quantity if inspection else '' }}"
+                                                        {% if inspection or reinspect_mode %}readonly disabled{% endif %}
+                                                        {% if reinspect_mode %}max="{{ reinspection.rejected_qty }}" data-item-rem-qty="{{ reinspection.rejected_qty }}"{% endif %}
+                                                        value="{{ reinspection.rejected_qty if reinspect_mode else (inspection.quantity if inspection else '') }}"
                                                     >
                                                 </div>
                                             </div>
@@ -226,7 +230,11 @@
                                                     <th scope="col">Voided By</th>
                                                     <th scope="col">Voided At</th>
                                                     <th scope="col">Void Reason</th>
-                                                    <th scope="col" class="text-end"></th>
+                                                    <th scope="col">
+                                                        {% if inspection %}
+                                                            Void
+                                                        {% endif %}
+                                                    </th>
                                                 </tr>
                                             </thead>
                                             <tbody id="rejections-table-body">
@@ -237,7 +245,7 @@
                                                     <td style="width: 100px;">
                                                         <input type="text" class="form-control fs-7" name="rejection_code" value="{{ rejection.code if rejection else '' }}" readonly>
                                                     </td>
-                                                    <td style="width: 350px;">
+                                                    <td style="width: 300px;">
                                                         <input type="hidden" name="rejection_id" value="{{ rejection.id if rejection else '' }}">
                                                         <select class="form-select fs-7" name="rejection_worker_id" {% if not rejection %}disabled{% endif %}>
                                                             <option value="">-- No worker selected --</option>
@@ -273,6 +281,7 @@
                                                     </td>
                                                     <td style="width: 150px;">
                                                         <input type="text" class="form-control fs-7" name="rejection_voided_at" value="{{ rejection.voided_at.strftime('%Y-%m-%d %I:%M %p') if rejection and rejection.voided_at else '' }}" disabled readonly>
+                                                        <input type="hidden" name="rejection_void_request_by_user_id" value="{{ rejection.void_request_by_user_id if rejection else '' }}">
                                                     </td>
                                                     <td style="width: 200px;">
                                                         <input type="text" class="form-control fs-7" name="rejection_void_reason" value="{{ rejection.void_reason or '' }}" disabled readonly>
@@ -280,18 +289,89 @@
                                                     <td class="text-end">
                                                         <div style="display: inline-flex; align-items: center; gap: 0.1rem; flex-wrap: nowrap;">
                                                             {% if inspection %}
-                                                            {# Inspection saved: void opens the void-reason modal #}
-                                                            <button type="button"
-                                                                class="btn btn-sm btn-outline-danger"
-                                                                title="Void"
-                                                                data-row-void
-                                                                data-bs-toggle="modal"
-                                                                data-bs-target="#modal-void-rejection"
-                                                                data-rejection-id="{{ rejection.id if rejection else '' }}"
-                                                                data-rejection-code="{{ rejection.code if rejection else '' }}"
-                                                                {% if rejection and rejection.voided_at %}disabled{% endif %}
-                                                            >
-                                                            <i class="bi bi-slash-circle"></i></button>
+                                                            {# Inspection saved: role-aware void button.
+                                                               Role "User":    requests a void on their own inspections only
+                                                                               (disabled for other users' inspections and once the
+                                                                               inspection has a re-inspection; hidden once requested).
+                                                               Role "Manager": on own inspections with no pending request: direct void.
+                                                                               on other users' inspections with pending request: approve/reject.
+                                                                               on own inspections with pending request: approve/reject.
+                                                                               on already-voided: shows "Voided" badge.
+                                                                               otherwise: hidden. #}
+                                                            {% set rej_voided = rejection and rejection.voided_at %}
+                                                            {% set rej_requested = rejection and rejection.void_request_by_user_id %}
+                                                            {% set own_inspection = inspection.inspected_by_user_id == current_user.id %}
+                                                            {% set reinspected = inspection.reinspection_qc_id is not none %}
+                                                            {% if current_user.role == 'Manager' %}
+                                                                {% if rej_voided %}
+                                                                <button type="button"
+                                                                    name="btn_voided"
+                                                                    class="btn btn-sm btn-outline-secondary"
+                                                                    disabled
+                                                                >Voided</button>
+                                                                {% elif rej_requested %}
+                                                                <button type="button"
+                                                                    class="btn btn-sm btn-outline-danger"
+                                                                    title="Approve void"
+                                                                    data-row-void
+                                                                    data-rejection-id="{{ rejection.id if rejection else '' }}"
+                                                                    data-rejection-code="{{ rejection.code if rejection else '' }}"
+                                                                    data-void-mode="approve"
+                                                                    data-void-request-reason="{{ (rejection.void_request_reason or '') if rejection else '' }}"
+                                                                    data-void-requested-by="{% if rejection and rejection.void_request_by_user_id %}{% if row.void_request_by_first_name %}{{ row.void_request_by_first_name }} {{ row.void_request_by_last_name }}{% else %}{{ row.void_request_username }}{% endif %}{% endif %}"
+                                                                    data-void-requested-at="{{ rejection.void_requested_at.strftime('%Y-%m-%d %I:%M %p') if rejection and rejection.void_requested_at else '' }}"
+                                                                >
+                                                                Void</button>
+                                                                {% elif own_inspection and not reinspected %}
+                                                                <button type="button"
+                                                                    class="btn btn-sm btn-outline-danger"
+                                                                    title="Void rejection"
+                                                                    data-row-void
+                                                                    data-rejection-id="{{ rejection.id if rejection else '' }}"
+                                                                    data-rejection-code="{{ rejection.code if rejection else '' }}"
+                                                                    data-void-mode="manager-direct"
+                                                                    data-void-request-reason=""
+                                                                    data-void-requested-by=""
+                                                                    data-void-requested-at=""
+                                                                >
+                                                                Void</button>
+                                                                {% else %}
+                                                                <button type="button"
+                                                                    class="btn btn-sm btn-outline-danger"
+                                                                    disabled
+                                                                >
+                                                                Void</button>
+                                                                {% endif %}
+                                                            {% else %}
+                                                                {% if rej_voided or rej_requested %}
+                                                                <button type="button"
+                                                                    name="btn_voided"
+                                                                    class="btn btn-sm btn-outline-secondary"
+                                                                    disabled
+                                                                    {% if not rej_voided %}hidden{% endif %}
+                                                                >Voided</button>
+                                                                {% elif not own_inspection or reinspected %}
+                                                                <button type="button"
+                                                                    class="btn btn-sm btn-outline-danger"
+                                                                    disabled
+                                                                    title="{% if not own_inspection %}You can only request a void on your own inspections{% else %}This inspection was already re-inspected{% endif %}"
+                                                                >
+                                                                Void</button>
+                                                                {% else %}
+                                                                <button type="button"
+                                                                    class="btn btn-sm btn-outline-danger"
+                                                                    title="Request void"
+                                                                    data-row-void
+                                                                    data-rejection-id="{{ rejection.id if rejection else '' }}"
+                                                                    data-rejection-code="{{ rejection.code if rejection else '' }}"
+                                                                    data-void-mode="request"
+                                                                    data-void-request-reason="{{ (rejection.void_request_reason or '') if rejection else '' }}"
+                                                                    data-void-requested-by=""
+                                                                    data-void-requested-at=""
+                                                                >
+                                                                Void</button>
+                                                                {% endif %}
+                                                            {% endif %}
                                                             {% else %}
                                                             {# Inspection not saved: per-row edit and delete #}
                                                             <button type="button"
@@ -402,12 +482,14 @@
                         <div class="modal-content">
                             <form id="void-rejection-form"
                                   method="POST"
-                                  {% if inspection %}data-void-url-base="{{ url_for('production_batch_qc_form.void_rejection', inspection_id=inspection.id, rejection_id=0) }}"{% endif %}
+                                  data-user-role="{{ current_user.role }}"
+                                  {% if inspection %}data-void-url-base="{{ url_for('production_batch_qc_form.void_rejection', inspection_id=inspection.id, rejection_id=0) }}"
+                                  data-request-void-url-base="{{ url_for('production_batch_qc_form.request_void_rejection', inspection_id=inspection.id, rejection_id=0) }}"{% endif %}
                             >
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <div class="modal-header">
                                     <h5 class="modal-title fs-6" id="modal-void-rejection-label">
-                                        Void rejection <span id="modal-void-rejection-code"></span>?
+                                        <span id="modal-void-rejection-title-text">Void rejection</span> <span id="modal-void-rejection-code"></span>?
                                     </h5>
                                     <button type="button"
                                             class="btn-close"
@@ -416,21 +498,50 @@
                                     </button>
                                 </div>
                                 <div class="modal-body fs-7">
-                                    <span>
-                                        The rejection will be marked as voided and can no longer be edited.
-                                        <br><br>
-                                    </span>
-                                    <label for="modal-void-rejection-reason" class="form-label fs-7">Void reason</label>
-                                    <textarea class="form-control fs-7"
-                                            id="modal-void-rejection-reason"
-                                            name="void_reason"
+                                    <div id="modal-void-rejection-message" class="alert alert-info" role="alert">
+                                        Approving will mark rejection as voided
+                                    </div>
+                                    {# Shown to Managers approving: the requester's reason #}
+                                    <div class="mb-3 pt-1" id="modal-void-rejection-request-by-group">
+                                        <label class="form-label fs-7">Void requested by</label>
+                                        <input type="text"
+                                            class="form-control fs-7"
+                                            id="void-requested-by"
+                                            name="void_requested_by"
+                                            readonly
+                                            disabled
+                                        >
+                                    </div>
+                                    <div class="mb-3 pt-1" id="modal-void-rejection-request-at-group">
+                                        <label class="form-label fs-7">Void requested at</label>
+                                        <input type="text"
+                                            class="form-control fs-7"
+                                            id="void-requested-at"
+                                            name="void_requested_at"
+                                            readonly
+                                            disabled
+                                        >
+                                    </div>
+                                    <div class="mb-3" id="modal-void-rejection-request-reason-group">
+                                        {# Role "User": editable, collects the void request reason.
+                                           Role "Manager": disabled, shows the requester's reason which is
+                                           also submitted as the final void reason (read-only approval). #}
+                                        <label class="form-label fs-7">Void reason</label>
+                                        <textarea id="modal-void-rejection-request-reason"
+                                            class="form-control fs-7"
                                             maxlength="255"
-                                            required
-                                    ></textarea>
+                                            style="min-height: 3.5rem;"
+                                        ></textarea>
+                                    </div>
                                 </div>
                                 <div class="modal-footer">
                                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                                    <button type="submit" class="btn btn-danger">Void</button>
+                                    <button type="submit"
+                                        class="btn btn-secondary"
+                                        id="modal-void-rejection-reject"
+                                        name="modal_void_rejection_reject"
+                                        {% if current_user.role != 'Manager' %}hidden{% endif %}>Reject Request</button>
+                                    <button type="submit" class="btn btn-danger" id="modal-void-rejection-submit" name="modal_void_rejection_submit">Approve Void</button>
                                 </div>
                             </form>
 

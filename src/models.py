@@ -609,6 +609,16 @@ class ProductionBatchQC(db.Model):
         nullable=False,
     )
 
+    void_request_by_user_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.users.id",
+            name="fk_production_batch_qc_void_request_by_user_id",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+    )
+
     voided_by_user_id = db.Column(
         db.Integer,
         db.ForeignKey(
@@ -658,10 +668,15 @@ class ProductionBatchQC(db.Model):
         server_default=db.func.current_timestamp(),
     )
 
+    void_requested_at = db.Column(
+        db.DateTime(timezone=False),
+    )
+
     voided_at = db.Column(
         db.DateTime(timezone=False),
     )
 
+    void_request_reason = db.Column(db.String(255))
     void_reason = db.Column(db.Text)
 
     def __repr__(self):
@@ -691,6 +706,16 @@ class ProductionBatchQCRejections(db.Model):
             ondelete="NO ACTION",
         ),
         nullable=False,
+    )
+
+    void_request_by_user_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.users.id",
+            name="fk_production_batch_qc_rejections_void_request_by_user_id",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
     )
 
     voided_by_user_id = db.Column(
@@ -729,11 +754,16 @@ class ProductionBatchQCRejections(db.Model):
     quantity = db.Column(db.Integer, nullable=False)
     notes = db.Column(db.String(255))
 
+    void_requested_at = db.Column(
+        db.DateTime(timezone=False),
+    )
+    
     voided_at = db.Column(
         db.DateTime(timezone=False),
     )
 
-    void_reason = db.Column(db.Text)
+    void_request_reason = db.Column(db.String(255))
+    void_reason = db.Column(db.String(255))
 
     def __repr__(self):
         return f"<ProductionBatchQCRejections {self.code}>"

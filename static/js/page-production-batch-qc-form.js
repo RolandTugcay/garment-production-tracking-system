@@ -13,6 +13,13 @@
         return;
     }
 
+    // Reinspection mode: the quantity is locked to the parent's rejected
+    // quantity (the PO item is disabled too), so the remaining-quantity
+    // clamping below does not apply.
+    if (document.getElementById("inspection-type")?.value === "Reinspection") {
+        return;
+    }
+
     // Message element below the field; created once, hidden by default.
     let messageEl = document.getElementById("inspection-quantity-message");
     if (!messageEl) {
@@ -24,7 +31,7 @@
 
     function selectedMax() {
         const selectedOption = poItemSelect.selectedOptions[0];
-        const maxQuantity = selectedOption ? Number(selectedOption.dataset.itemQuantity) : NaN;
+        const maxQuantity = selectedOption ? Number(selectedOption.dataset.itemRemQty) : NaN;
         return !maxQuantity || Number.isNaN(maxQuantity) ? null : maxQuantity;
     }
 
@@ -78,7 +85,7 @@
         }
 
         if (maxQuantity !== null && value > maxQuantity) {
-            showMessage(`Quantity cannot exceed ${maxQuantity} (selected line quantity).`);
+            showMessage(`Quantity cannot exceed ${maxQuantity} (remaining line quantity).`);
             this.value = this.dataset.lastValid || "";
             return;
         }
@@ -189,8 +196,13 @@
                     field.disabled = true;
                 });
                 // Disable void button if this rejection is already voided.
+                // The template pre-disables the button for Users who are not
+                // the inspector or when the inspection has a re-inspection;
+                // respect that state instead of re-enabling it.
                 const alreadyVoided = row.querySelector("input[name='rejection_voided_at']")?.value?.trim() !== "";
-                if (voidButton) voidButton.disabled = !saved || alreadyVoided;
+                if (voidButton && !voidButton.disabled) {
+                    voidButton.disabled = !saved || alreadyVoided;
+                }
             } else {
                 // Unsaved inspection: edit/delete locally; saved rows lock their fields.
                 // Voided By / Voided At / Void Reason stay disabled at all times —
@@ -311,13 +323,23 @@
         refreshRejections();
     });
 
-    // Void flow: prefill the modal with the rejection being voided, then
-    // submit the reason with the row id. (No route yet; the submit handler
-    // is a no-op placeholder that keeps the modal open for development.)
+    // Void flow — three modes:
+    // - "request" (role "User"): collects void request reason, POSTs to
+    //   .../rejections/<id>/request-void.
+    // - "approve" (role "Manager" on pending request): shows requester's
+    //   reason (read-only), POSTs to .../rejections/<id>/void.
+    // - "manager-direct" (role "Manager" on own inspection, no pending):
+    //   collects void reason, POSTs directly to .../rejections/<id>/void.
     const voidModal = document.getElementById("modal-void-rejection");
     const voidForm = document.getElementById("void-rejection-form");
     const voidCodeLabel = document.getElementById("modal-void-rejection-code");
-    const voidReasonInput = document.getElementById("modal-void-rejection-reason");
+    const voidReasonInput = document.getElementById("modal-void-rejection-request-reason");
+    const voidRequestByGroup = document.getElementById("modal-void-rejection-request-by-group");
+    const voidRequestedByInput = document.getElementById("void-requested-by");
+    const voidRequestedAtInput = document.getElementById("void-requested-at");
+    const voidSubmitButton = document.getElementById("modal-void-rejection-submit");
+    const voidMessage = document.getElementById("modal-void-rejection-message");
+    const voidManagerMode = voidForm?.dataset.userRole === "Manager";
     let voidTargetRow = null;
 
     rejectionsBody.addEventListener("click", (event) => {
@@ -329,29 +351,129 @@
             voidCodeLabel.textContent = voidButton.dataset.rejectionCode || "";
         }
         if (voidReasonInput) voidReasonInput.value = "";
+
+        const voidMode = voidButton.dataset.voidMode || "request";
+
+        if (voidMode === "approve") {
+            // Manager approving a pending request (any user's inspection).
+            if (voidRequestByGroup) voidRequestByGroup.classList.remove("d-none");
+            if (voidRequestedByInput) {
+                voidRequestedByInput.value =
+                    voidButton.dataset.voidRequestedBy || "(unknown user)";
+            }
+            if (voidRequestedAtInput) {
+                voidRequestedAtInput.value =
+                    voidButton.dataset.voidRequestedAt || "";
+            }
+            const voidRequestedAtGroup = voidRequestedAtInput?.closest("#modal-void-rejection-request-at-group");
+            if (voidRequestedAtGroup) voidRequestedAtGroup.classList.remove("d-none");
+            if (voidReasonInput) {
+                voidReasonInput.value = voidButton.dataset.voidRequestReason || "(no reason given)";
+                voidReasonInput.disabled = true;
+                voidReasonInput.required = false;
+            }
+            if (voidMessage) {
+                voidMessage.textContent =
+                    "Approving will mark the rejection as voided and can no longer be edited.";
+            }
+            if (voidSubmitButton) voidSubmitButton.textContent = "Approve Void";
+        } else if (voidMode === "manager-direct") {
+            // Manager direct-void on their own inspection.
+            if (voidRequestByGroup) voidRequestByGroup.classList.add("d-none");
+            if (voidRequestedAtInput) voidRequestedAtInput.closest("#modal-void-rejection-request-at-group")?.classList.add("d-none");
+            if (voidReasonInput) {
+                voidReasonInput.disabled = false;
+                voidReasonInput.required = true;
+            }
+            if (voidMessage) {
+                voidMessage.textContent =
+                    "This will immediately void the rejection.";
+            }
+            if (voidSubmitButton) voidSubmitButton.textContent = "Void Rejection";
+        } else {
+            // User requesting a void.
+            if (voidRequestByGroup) voidRequestByGroup.classList.add("d-none");
+            if (voidRequestedAtInput) voidRequestedAtInput.closest("#modal-void-rejection-request-at-group")?.classList.add("d-none");
+            if (voidReasonInput) {
+                voidReasonInput.disabled = false;
+                voidReasonInput.required = true;
+            }
+            if (voidMessage) {
+                voidMessage.textContent =
+                    "A manager will review and approve this void request.";
+            }
+            if (voidSubmitButton) voidSubmitButton.textContent = "Send Request";
+        }
+
+        // Open the modal (the void button no longer uses data-bs-toggle so
+        // the per-role content above is applied before it appears).
+        window.bootstrap?.Modal?.getOrCreateInstance(voidModal).show();
     });
 
     if (voidForm) {
-        voidForm.addEventListener("submit", (event) => {
-            // The form POSTs natively to the void-rejection route. Before it
-            // goes out, point the action at the row being voided and make sure
-            // a reason was entered.
-            const reason = voidReasonInput?.value.trim();
-            const rejectionId = voidTargetRow?.querySelector("input[name='rejection_id']")?.value || "";
+        // Track which submit button was pressed so we know which route to hit.
+        let activeSubmitButton = null;
+        voidForm.querySelectorAll("[type='submit']").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                activeSubmitButton = btn;
+            });
+        });
 
-            if (!reason || !rejectionId) {
+        voidForm.addEventListener("submit", (event) => {
+            const rejectionId = voidTargetRow?.querySelector("input[name='rejection_id']")?.value || "";
+            const voidButton = voidTargetRow?.querySelector("[data-row-void]");
+            const voidMode = voidButton?.dataset.voidMode || "request";
+
+            if (!rejectionId) {
                 event.preventDefault();
                 return;
             }
 
-            const baseAction = voidForm.dataset.voidUrlBase;
-            if (baseAction) {
-                // The template renders the URL with a 0 placeholder id
-                // (.../rejections/0/void); swap in the real rejection id.
-                voidForm.action = baseAction.replace(/\/0\/void$/, `/${rejectionId}/void`);
+            if (activeSubmitButton?.name === "modal_void_rejection_reject") {
+                // Manager clicked "Reject Request" — no reason required.
+                // POST to .../<id>/reject-void.
+                const baseAction = voidForm.dataset.voidUrlBase;
+                if (baseAction) {
+                    voidForm.action = baseAction.replace(/\/0\/void$/, `/${rejectionId}/reject-void`);
+                }
+                // No reason validation needed for reject.
+                voidReasonInput.required = false;
+            } else if (voidMode === "approve") {
+                // Manager clicked "Approve Void" — use request reason as void reason.
+                const baseAction = voidForm.dataset.voidUrlBase;
+                if (baseAction) {
+                    voidForm.action = baseAction.replace(/\/0\/void$/, `/${rejectionId}/void`);
+                }
+                voidReasonInput.disabled = false; // disabled fields are not submitted
+                voidReasonInput.name = "void_reason";
+            } else if (voidMode === "manager-direct") {
+                // Manager direct-void on own inspection — collect void reason.
+                const reason = voidReasonInput?.value.trim();
+                if (!reason) {
+                    event.preventDefault();
+                    return;
+                }
+                const baseAction = voidForm.dataset.voidUrlBase;
+                if (baseAction) {
+                    voidForm.action = baseAction.replace(/\/0\/void$/, `/${rejectionId}/void`);
+                }
+                voidReasonInput.disabled = false;
+                voidReasonInput.name = "void_reason";
+            } else {
+                // User clicked "Send Request" — collect request reason.
+                const reason = voidReasonInput?.value.trim();
+                if (!reason) {
+                    event.preventDefault();
+                    return;
+                }
+                const baseAction = voidForm.dataset.requestVoidUrlBase;
+                if (baseAction) {
+                    voidForm.action = baseAction.replace(/\/0\/request-void$/, `/${rejectionId}/request-void`);
+                }
+                voidReasonInput.name = "void_request_reason";
             }
-            // No preventDefault: the browser submits to the route, which sets
-            // voided_by/voided_at/void_reason and redirects back to the form.
+            // No preventDefault: the browser submits to the route, which
+            // updates the row and redirects back to the form.
         });
     }
 
