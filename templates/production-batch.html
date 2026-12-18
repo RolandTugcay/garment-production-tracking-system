@@ -101,8 +101,8 @@
                                             <div>
                                                 {% if current_user.role == 'Manager' %}
                                                     <a href="#"
-                                                        title="Change status {{ batch.code }}"
-                                                        aria-label="Change status {{ batch.code }}"
+                                                        title="Change status"
+                                                        aria-label="Change status of {{ batch.code }}"
                                                         data-bs-toggle="modal"
                                                         data-bs-target="#modal-production-batch-change-status"
                                                         data-batch-id="{{ batch.id }}"

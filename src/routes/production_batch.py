@@ -581,6 +581,7 @@ def production_batch_details(batch_id):
         ).cte("batch_items")
     )
 
+    # Initial inspection: only type="Initial" - unique items physically inspected
     inspected = (
         select(
             models.ProductionBatchQC.production_batch_id.label("production_batch_id"),
@@ -595,7 +596,7 @@ def production_batch_details(batch_id):
         )
         .where(
             models.ProductionBatchQC.production_batch_id == batch_id,
-            models.ProductionBatchQC.type != "Reinspection",
+            models.ProductionBatchQC.type == "Initial",
             models.ProductionBatchQC.voided_at.is_(None),
         )
         .group_by(
@@ -606,14 +607,13 @@ def production_batch_details(batch_id):
         .cte("inspected")
     )
 
-    rejected = (
+    # Rejections from Initial QC
+    initial_rejected = (
         select(
             models.ProductionBatchQC.production_batch_id.label("production_batch_id"),
             models.PurchaseOrderItem.color.label("color"),
             models.PurchaseOrderItem.size.label("size"),
-            func.sum(models.ProductionBatchQCRejections.quantity).label(
-                "quantity_rejected"
-            ),
+            func.sum(models.ProductionBatchQCRejections.quantity).label("quantity_rejected"),
         )
         .join(
             models.ProductionBatchQC,
@@ -626,8 +626,8 @@ def production_batch_details(batch_id):
             == models.ProductionBatchQC.purchase_order_item_id,
         )
         .where(
-            models.ProductionBatchQC.production_batch_id == 100,
-            models.ProductionBatchQC.type != "Reinspection",
+            models.ProductionBatchQC.production_batch_id == batch_id,
+            models.ProductionBatchQC.type == "Initial",
             models.ProductionBatchQC.voided_at.is_(None),
             models.ProductionBatchQCRejections.voided_at.is_(None),
         )
@@ -635,6 +635,73 @@ def production_batch_details(batch_id):
             models.ProductionBatchQC.production_batch_id,
             models.PurchaseOrderItem.color,
             models.PurchaseOrderItem.size,
+        )
+        .cte("initial_rejected")
+    )
+
+    # Reinspection: quantity = items re-checked, rejections = new failures
+    # Passed reinspection = reinspection.quantity - reinspection.rejections
+    reinspection = (
+        select(
+            models.ProductionBatchQC.production_batch_id.label("production_batch_id"),
+            models.PurchaseOrderItem.color.label("color"),
+            models.PurchaseOrderItem.size.label("size"),
+            func.sum(models.ProductionBatchQC.quantity).label("reinspection_qty"),
+            func.coalesce(func.sum(models.ProductionBatchQCRejections.quantity), 0).label("reinspection_rejected"),
+        )
+        .join(
+            models.PurchaseOrderItem,
+            models.PurchaseOrderItem.id
+            == models.ProductionBatchQC.purchase_order_item_id,
+        )
+        .outerjoin(
+            models.ProductionBatchQCRejections,
+            models.ProductionBatchQCRejections.production_batch_qc_id
+            == models.ProductionBatchQC.id,
+        )
+        .where(
+            models.ProductionBatchQC.production_batch_id == batch_id,
+            models.ProductionBatchQC.type == "Reinspection",
+            models.ProductionBatchQC.voided_at.is_(None),
+            models.ProductionBatchQCRejections.voided_at.is_(None),
+        )
+        .group_by(
+            models.ProductionBatchQC.production_batch_id,
+            models.PurchaseOrderItem.color,
+            models.PurchaseOrderItem.size,
+        )
+        .cte("reinspection")
+    )
+
+    # Net rejected = initial_rejected - (reinspection_qty - reinspection_rejected) + reinspection_rejected
+    # = initial_rejected - reinspection_passed + reinspection_rejected
+    rejected = (
+        select(
+            func.coalesce(
+                initial_rejected.c.production_batch_id,
+                reinspection.c.production_batch_id
+            ).label("production_batch_id"),
+            func.coalesce(
+                initial_rejected.c.color,
+                reinspection.c.color
+            ).label("color"),
+            func.coalesce(
+                initial_rejected.c.size,
+                reinspection.c.size
+            ).label("size"),
+            (
+                func.coalesce(initial_rejected.c.quantity_rejected, 0)
+                - func.coalesce(reinspection.c.reinspection_qty, 0)
+                + func.coalesce(reinspection.c.reinspection_rejected, 0)
+                + func.coalesce(reinspection.c.reinspection_rejected, 0)
+            ).label("quantity_rejected"),
+        )
+        .select_from(initial_rejected)
+        .outerjoin(
+            reinspection,
+            (reinspection.c.production_batch_id == initial_rejected.c.production_batch_id)
+            & (reinspection.c.color == initial_rejected.c.color)
+            & (reinspection.c.size == initial_rejected.c.size),
         )
         .cte("rejected")
     )
