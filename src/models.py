@@ -767,3 +767,233 @@ class ProductionBatchQCRejections(db.Model):
 
     def __repr__(self):
         return f"<ProductionBatchQCRejections {self.code}>"
+
+
+#===================== PURCHASE ORDER DELIVERY =====================
+class PurchaseOrderDelivery(db.Model):
+    __tablename__ = "purchase_order_delivery"
+    __table_args__ = (
+        db.CheckConstraint(
+            "(voided_at IS NULL AND voided_by_user_id IS NULL AND void_reason IS NULL) "
+            "OR (voided_at IS NOT NULL AND voided_by_user_id IS NOT NULL "
+            "AND NULLIF(btrim(void_reason), '') IS NOT NULL)",
+            name="ck_purchase_order_delivery_void_reason_when_voided",
+        ),
+        {"schema": "public"},
+    )
+
+    id = db.Column(
+        db.Integer,
+        Identity(always=False),
+        primary_key=True,
+    )
+
+    purchase_order_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.purchase_order.id",
+            name="fk_purchase_order_delivery_order",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    redelivery_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.purchase_order_delivery.id",
+            name="fk_purchase_order_redelivery_id",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=True,
+    )
+
+    created_by_user_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.users.id",
+            name="fk_purchase_order_delivery_created_by",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=True,
+    )
+
+    voided_by_user_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.users.id",
+            name="fk_purchase_order_delivery_voided_by",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=True,
+    )
+
+    code = db.Column(db.String(100))
+    type = db.Column(db.String(50), nullable=False, server_default="Initial")
+    
+    delivery_date = db.Column(
+        db.Date,
+        nullable=False,
+        server_default=db.func.current_date(),
+    )
+    notes = db.Column(db.Text)
+
+    status = db.Column(
+        db.String(50),
+        nullable=True,
+        server_default="Drafted",
+    )
+
+    created_at = db.Column(
+        db.DateTime(timezone=False),
+        nullable=False,
+        server_default=db.func.current_timestamp(),
+    )
+    updated_at = db.Column(
+        db.DateTime(timezone=False),
+        nullable=False,
+        server_default=db.func.current_timestamp(),
+    )
+
+    voided_at = db.Column(db.DateTime(timezone=False))
+    void_reason = db.Column(db.Text)
+
+    def __repr__(self):
+        return f"<PurchaseOrderDelivery {self.code}>"
+
+
+#===================== PURCHASE ORDER DELIVERY ITEMS =====================
+class PurchaseOrderDeliveryItems(db.Model):
+    __tablename__ = "purchase_order_delivery_items"
+    __table_args__ = (
+        UniqueConstraint(
+            "purchase_order_delivery_id",
+            "purchase_order_item_id",
+            name="uq_purchase_order_delivery_items_delivery_po_item",
+        ),
+        db.CheckConstraint(
+            "quantity > 0",
+            name="ck_purchase_order_delivery_items_quantity_positive",
+        ),
+        {"schema": "public"},
+    )
+
+    id = db.Column(
+        db.Integer,
+        Identity(always=False),
+        primary_key=True,
+    )
+
+    purchase_order_delivery_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.purchase_order_delivery.id",
+            name="fk_purchase_order_delivery_items_delivery",
+            onupdate="NO ACTION",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+    )
+
+    purchase_order_item_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.purchase_order_items.id",
+            name="fk_purchase_order_delivery_items_po_item",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    quantity = db.Column(db.Integer, nullable=False)
+
+    created_at = db.Column(
+        db.DateTime(timezone=False),
+        nullable=False,
+        server_default=db.func.current_timestamp(),
+    )
+
+    def __repr__(self):
+        return f"<PurchaseOrderDeliveryItems {self.id}>"
+
+
+#===================== PURCHASE ORDER DELIVERY REJECTIONS =====================
+class PurchaseOrderDeliveryRejections(db.Model):
+    __tablename__ = "purchase_order_delivery_rejections"
+    __table_args__ = (
+        db.CheckConstraint(
+            "quantity > 0",
+            name="ck_purchase_order_delivery_rejections_quantity_positive",
+        ),
+        db.CheckConstraint(
+            "(voided_at IS NULL AND voided_by_user_id IS NULL AND void_reason IS NULL) "
+            "OR (voided_at IS NOT NULL AND voided_by_user_id IS NOT NULL "
+            "AND NULLIF(btrim(void_reason), '') IS NOT NULL)",
+            name="ck_purchase_order_delivery_rejections_void_reason_when_voided",
+        ),
+        {"schema": "public"},
+    )
+
+    id = db.Column(
+        db.Integer,
+        Identity(always=False),
+        primary_key=True,
+    )
+
+    purchase_order_delivery_item_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.purchase_order_delivery_items.id",
+            name="fk_purchase_order_delivery_rejections_delivery_item",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    created_by_user_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.users.id",
+            name="fk_purchase_order_delivery_rejections_created_by",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=True,
+    )
+
+    voided_by_user_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.users.id",
+            name="fk_purchase_order_delivery_rejections_voided_by",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=True,
+    )
+
+    quantity = db.Column(db.Integer, nullable=False)
+    reason = db.Column(db.String(255), nullable=False)
+
+    created_at = db.Column(
+        db.DateTime(timezone=False),
+        nullable=False,
+        server_default=db.func.current_timestamp(),
+    )
+    updated_at = db.Column(
+        db.DateTime(timezone=False),
+        nullable=False,
+        server_default=db.func.current_timestamp(),
+    )
+
+    voided_at = db.Column(db.DateTime(timezone=False))
+    void_reason = db.Column(db.Text)
+
+    def __repr__(self):
+        return f"<PurchaseOrderDeliveryRejections {self.id}>"

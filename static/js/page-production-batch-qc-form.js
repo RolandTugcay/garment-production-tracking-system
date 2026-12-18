@@ -541,7 +541,8 @@
                 // keep every rejection field locked and leave the button hidden.
                 addRejectionButton.hidden = true;
                 rejectionsBody.querySelectorAll("tr input, tr select").forEach((field) => {
-                    if (field.name === "rejection_worker_id" ||
+                    if (field.name === "rejection_code" ||
+                        field.name === "rejection_worker_id" ||
                         field.name === "rejection_garment_job_id" ||
                         field.name === "rejection_quantity" ||
                         field.name === "rejection_notes") {
@@ -567,7 +568,8 @@
                 // Make rejections-table inputs not editable — disable the same fields
                 // on every row.
                 rejectionsBody.querySelectorAll("tr input, tr select").forEach((field) => {
-                    if (field.name === "rejection_worker_id" ||
+                    if (field.name === "rejection_code" ||
+                        field.name === "rejection_worker_id" ||
                         field.name === "rejection_garment_job_id" ||
                         field.name === "rejection_quantity" ||
                         field.name === "rejection_notes") {

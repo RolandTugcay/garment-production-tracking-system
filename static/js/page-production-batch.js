@@ -218,18 +218,30 @@ document.addEventListener("DOMContentLoaded", () => {
                         <td>${escapeHtml(item.color)}</td>
                         <td>${escapeHtml(item.size)}</td>
                         <td class="text-center">${escapeHtml(String(item.quantity))}</td>
-                        <td class="text-center">0</td>
-                        <td class="text-center">0</td>
-                        <td class="text-center">0</td>
+                        <td class="text-center">${escapeHtml(String(item.inspected))}</td>
+                        <td class="text-center">${escapeHtml(String(item.passed))}</td>
+                        <td class="text-center">${escapeHtml(String(item.rejected))}</td>
                         <td>₱${escapeHtml(item.unit_price)}</td>
                         <td>
                             <div class="progress progress-xs progress-striped active">
-                              <div class="progress-bar text-bg-success" style="width: 55%"></div>
+                              <div class="progress-bar text-bg-success" style="width: ${escapeHtml(String(item.progress_pct))}%"></div>
                             </div>
                         </td>
-                        <td class="text-center"><span class="badge green">55%</span></td>
+                        <td class="text-center"><span class="badge green">${escapeHtml(String(item.progress_pct))}%</span></td>
                     </tr>
                 `).join("");
+
+                const totals = result.totals || {};
+
+                 detailsTableBody.innerHTML += `
+                    <tr>
+                        <td class="text-center" colspan="2"></td>
+                        <td class="text-center">${escapeHtml(String(totals.quantity ?? 0))}</td>
+                        <td class="text-center">${escapeHtml(String(totals.inspected ?? 0))}</td>
+                        <td class="text-center">${escapeHtml(String(totals.passed ?? 0))}</td>
+                        <td class="text-center">${escapeHtml(String(totals.rejected ?? 0))}</td>
+                        <td colspan="3"></td>
+                    </tr>`
             } catch (error) {
                 detailsTableBody.innerHTML =
                     '<tr><td colspan="4" class="text-center fs-7 text-danger">Could not load the batch details.</td></tr>';
@@ -345,3 +357,10 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 });
+
+// progress bar
+document.querySelectorAll('.progress-bar[data-progress]').forEach((el) => {
+    const raw = Number(el.dataset.progress);
+    const pct = Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) : 0;
+    el.style.width = `${pct}%`;
+  });

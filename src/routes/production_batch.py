@@ -15,7 +15,7 @@ from flask_login import current_user, login_required
 from pathlib import Path
 from uuid import uuid4
 from werkzeug.utils import secure_filename
-from sqlalchemy import String, cast, func, or_, and_, tuple_
+from sqlalchemy import String, Integer, Numeric, cast, case, or_, and_, tuple_, select, func
 from sqlalchemy.exc import IntegrityError
 
 import src.models as models
@@ -86,7 +86,7 @@ def list_production_batch():
             models.PurchaseOrderItem.brand,
             models.PurchaseOrderItem.code,
             models.PurchaseOrderItem.style_name,
-            total_qty_expr.label("total_qty"),
+            total_qty_expr.label("batch_total_qty"),
         )
         .group_by(
             models.PurchaseOrderItem.purchase_order_id,
@@ -95,10 +95,40 @@ def list_production_batch():
             models.PurchaseOrderItem.style_name,
         )
         .having(total_qty_expr > 0)
-        .subquery()
+        .cte("po_item_totals")
     )
 
-    # Start with the production batch and join User, Worker, PurchaseOrder, GarmentType, Customer
+    batch_qc_qty = (
+        db.select(
+            models.ProductionBatchQC.production_batch_id,
+            func.sum(models.ProductionBatchQC.quantity).label("batch_qc_qty"),
+        )
+        .where(
+            models.ProductionBatchQC.type == "Initial",
+            models.ProductionBatchQC.stage == "Internal",
+            models.ProductionBatchQC.voided_at.is_(None),
+        )
+        .group_by(models.ProductionBatchQC.production_batch_id)
+        .cte("batch_qc_qty")
+    )
+
+    total_qty_safe = func.coalesce(po_item_totals.c.batch_total_qty, 0)
+    qc_qty_safe = func.coalesce(batch_qc_qty.c.batch_qc_qty, 0)
+
+    batch_progress_pct = case(
+        (
+            (total_qty_safe == 0) | (qc_qty_safe == 0),
+            0,
+        ),
+        else_=cast(
+            func.round(
+                (cast(batch_qc_qty.c.batch_qc_qty, Numeric) / po_item_totals.c.batch_total_qty)
+                * 100
+            ),
+            Integer,
+        ),
+    ).label("batch_progress_pct")
+
     statement = (
         db.select(
             models.ProductionBatch,
@@ -107,29 +137,43 @@ def list_production_batch():
             models.GarmentType.image,
             models.GarmentType.code.label("garment_type_code"),
             models.Customer.name,
-            func.coalesce(po_item_totals.c.total_qty, 0).label("batch_qty"),
-        ).join(
+            po_item_totals.c.batch_total_qty,
+            batch_qc_qty.c.batch_qc_qty,
+            batch_progress_pct,
+        )
+        .join(
             models.User,
-            models.ProductionBatch.created_by_user_id == models.User.id
-        ).outerjoin(
+            models.ProductionBatch.created_by_user_id == models.User.id,
+        )
+        .outerjoin(
             models.Worker,
-            models.User.worker_id == models.Worker.id
-        ).join(
+            models.User.worker_id == models.Worker.id,
+        )
+        .join(
             models.PurchaseOrder,
-            models.ProductionBatch.purchase_order_id == models.PurchaseOrder.id
-        ).outerjoin(
+            models.ProductionBatch.purchase_order_id == models.PurchaseOrder.id,
+        )
+        .outerjoin(
             po_item_totals,
-            and_(po_item_totals.c.purchase_order_id == models.ProductionBatch.purchase_order_id,
-                 po_item_totals.c.code == models.ProductionBatch.item_code
-            )
-        ).join(
+            and_(
+                po_item_totals.c.purchase_order_id == models.ProductionBatch.purchase_order_id,
+                po_item_totals.c.code == models.ProductionBatch.item_code,
+            ),
+        )
+        .join(
             models.GarmentType,
-            models.ProductionBatch.garment_type_id == models.GarmentType.id
-        ).outerjoin(
+            models.ProductionBatch.garment_type_id == models.GarmentType.id,
+        )
+        .outerjoin(
             models.Customer,
-            models.PurchaseOrder.customer_id == models.Customer.id
-        ).where(
-            ~models.PurchaseOrder.status.in_(("Canceled", "Completed"))
+            models.PurchaseOrder.customer_id == models.Customer.id,
+        )
+        .outerjoin(
+            batch_qc_qty,
+            models.ProductionBatch.id == batch_qc_qty.c.production_batch_id,
+        )
+        .where(
+            ~models.PurchaseOrder.status.in_(("Canceled", "Completed")),
         )
     )
 
@@ -208,9 +252,22 @@ def list_production_batch():
             "garment_type_image": image,
             "garment_type_code": garment_type_code,
             "customer_name": customer_name,
-            "batch_qty": batch_qty, 
+            "batch_total_qty": batch_total_qty, 
+            "batch_qc_qty": batch_qc_qty,
+            "batch_progress_pct": batch_progress_pct
+
         }
-        for batch, worker, purchase_order, image, garment_type_code, customer_name, batch_qty in page_rows
+        for 
+            batch, 
+            worker, 
+            purchase_order, 
+            image, 
+            garment_type_code, 
+            customer_name, 
+            batch_total_qty, 
+            batch_qc_qty, 
+            batch_progress_pct 
+        in page_rows
     ]
 
     #========== Load batch list to be created =========
@@ -498,38 +555,162 @@ def production_batch_details(batch_id):
     if batch is None:
         return jsonify(error="Production batch not found."), 404
 
-    statement = (
-        db.select(
-            models.PurchaseOrderItem.size,
-            models.PurchaseOrderItem.color,
-            models.PurchaseOrderItem.quantity,
-            models.PurchaseOrderItem.unit_price,
+    batch_items = (
+        select(
+            models.ProductionBatch.id.label("production_batch_id"),
+            models.PurchaseOrderItem.color.label("color"),
+            models.PurchaseOrderItem.size.label("size"),
+            models.PurchaseOrderItem.quantity.label("total_quantity"),
+            models.PurchaseOrderItem.unit_price.label("unit_price"),
         )
-        .select_from(models.ProductionBatch)
         .join(
             models.PurchaseOrderItem,
-            models.PurchaseOrderItem.purchase_order_id == models.ProductionBatch.purchase_order_id,
+            (
+                models.PurchaseOrderItem.purchase_order_id
+                == models.ProductionBatch.purchase_order_id
+            )
+            & (
+                models.PurchaseOrderItem.garment_type_id
+                == models.ProductionBatch.garment_type_id
+            ),
         )
         .where(
-            models.ProductionBatch.id == batch_id,
-            models.PurchaseOrderItem.code == models.ProductionBatch.item_code,
+            and_(models.ProductionBatch.id == batch_id,
+                 models.ProductionBatch.item_code == models.PurchaseOrderItem.code
+            )
+        ).cte("batch_items")
+    )
+
+    inspected = (
+        select(
+            models.ProductionBatchQC.production_batch_id.label("production_batch_id"),
+            models.PurchaseOrderItem.color.label("color"),
+            models.PurchaseOrderItem.size.label("size"),
+            func.sum(models.ProductionBatchQC.quantity).label("quantity_inspected"),
         )
-        .order_by(
+        .join(
+            models.PurchaseOrderItem,
+            models.PurchaseOrderItem.id
+            == models.ProductionBatchQC.purchase_order_item_id,
+        )
+        .where(
+            models.ProductionBatchQC.production_batch_id == batch_id,
+            models.ProductionBatchQC.type != "Reinspection",
+            models.ProductionBatchQC.voided_at.is_(None),
+        )
+        .group_by(
+            models.ProductionBatchQC.production_batch_id,
             models.PurchaseOrderItem.color,
             models.PurchaseOrderItem.size,
         )
+        .cte("inspected")
+    )
+
+    rejected = (
+        select(
+            models.ProductionBatchQC.production_batch_id.label("production_batch_id"),
+            models.PurchaseOrderItem.color.label("color"),
+            models.PurchaseOrderItem.size.label("size"),
+            func.sum(models.ProductionBatchQCRejections.quantity).label(
+                "quantity_rejected"
+            ),
+        )
+        .join(
+            models.ProductionBatchQC,
+            models.ProductionBatchQC.id
+            == models.ProductionBatchQCRejections.production_batch_qc_id,
+        )
+        .join(
+            models.PurchaseOrderItem,
+            models.PurchaseOrderItem.id
+            == models.ProductionBatchQC.purchase_order_item_id,
+        )
+        .where(
+            models.ProductionBatchQC.production_batch_id == 100,
+            models.ProductionBatchQC.type != "Reinspection",
+            models.ProductionBatchQC.voided_at.is_(None),
+            models.ProductionBatchQCRejections.voided_at.is_(None),
+        )
+        .group_by(
+            models.ProductionBatchQC.production_batch_id,
+            models.PurchaseOrderItem.color,
+            models.PurchaseOrderItem.size,
+        )
+        .cte("rejected")
+    )
+
+    inspected_qty = func.coalesce(inspected.c.quantity_inspected, 0)
+    rejected_qty = func.coalesce(rejected.c.quantity_rejected, 0)
+
+    progress_pct = case(
+        (
+            or_(
+                func.coalesce(batch_items.c.total_quantity, 0) == 0,
+                inspected_qty == 0,
+            ),
+            0,
+        ),
+        else_=cast(
+            func.round(
+                cast(inspected.c.quantity_inspected, Numeric)
+                / batch_items.c.total_quantity
+                * 100
+            ),
+            Integer,
+        ),
+    )
+
+    statement = (
+        select(
+            batch_items.c.production_batch_id,
+            batch_items.c.color,
+            batch_items.c.size,
+            batch_items.c.total_quantity.label("quantity"),
+            inspected_qty.label("inspected"),
+            rejected_qty.label("rejected"),
+            (inspected_qty - rejected_qty).label("passed"),
+            batch_items.c.unit_price,
+            progress_pct.label("progress_pct"),
+        )
+        .select_from(batch_items)
+        .outerjoin(
+            inspected,
+            (inspected.c.production_batch_id == batch_items.c.production_batch_id)
+            & (inspected.c.color == batch_items.c.color)
+            & (inspected.c.size == batch_items.c.size),
+        )
+        .outerjoin(
+            rejected,
+            (rejected.c.production_batch_id == batch_items.c.production_batch_id)
+            & (rejected.c.color == batch_items.c.color)
+            & (rejected.c.size == batch_items.c.size),
+        )
+        .order_by(batch_items.c.color, batch_items.c.size)
     )
 
     items = db.session.execute(statement).all()
 
+    # Totals across every size/color row, shown in the details modal footer.
+    totals = {
+        "quantity": sum(item.quantity or 0 for item in items),
+        "inspected": sum(item.inspected or 0 for item in items),
+        "passed": sum(item.passed or 0 for item in items),
+        "rejected": sum(item.rejected or 0 for item in items),
+    }
+
     return jsonify(
         batch_id=batch.id,
         batch_code=batch.code,
+        totals=totals,
         items=[
             {
                 "size": item.size or "",
                 "color": item.color or "",
                 "quantity": item.quantity,
+                "inspected": item.inspected,
+                "passed": item.passed,
+                "rejected": item.rejected,
+                "progress_pct": item.progress_pct,
                 "unit_price": str(item.unit_price) if item.unit_price is not None else "",
             }
             for item in items

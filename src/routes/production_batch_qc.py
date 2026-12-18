@@ -151,7 +151,7 @@ def get_production_batch_context(production_batch_id):
 #=========================== PRODUCTION BATCH QC: DATE FORMATTING ===========================
 def format_inspection_datetimes(inspection):
     """Format datetime fields for display. The DB already stores Manila time."""
-    for field in ("inspected_at", "voided_at", "void_requested_at"):
+    for field in ("inspected_at", "voided_at", "void_requested_at", "reinspected_at"):
         value = inspection.get(field)
         inspection[field] = value.strftime("%Y-%m-%d %I:%M %p") if value else None
     # Void-request state for the role-aware void button.
@@ -218,17 +218,24 @@ def list_production_batch_qc(production_batch_id):
                 models.User.username,
             ).label("inspected_by"),
             models.ProductionBatchQC.inspected_at,
-            func.coalesce(
+            func.coalesce(func.coalesce(
                 voided_worker.first_name + ' ' + voided_worker.last_name,
                 voided_user.username,
-            ).label("voided_by"),
+            ),'').label("voided_by"),
             models.ProductionBatchQC.voided_at,
-            models.ProductionBatchQC.void_reason,
-            func.coalesce(
+            func.coalesce(models.ProductionBatchQC.void_reason,'').label('void_reason'),
+            func.coalesce(func.coalesce(
                 void_request_worker.first_name + ' ' + void_request_worker.last_name,
                 void_request_user.username,
-            ).label("void_requested_by"),
+            ),'').label("void_requested_by"),
             models.ProductionBatchQC.void_requested_at,
+            reinspected.id.label('reinspected_id'),
+            func.coalesce(reinspected.code,'').label('reinspected_code'),
+            reinspected.inspected_at.label('reinspected_at'),
+            func.coalesce(func.coalesce(
+                reinspected_worker.first_name + ' ' + reinspected_worker.last_name,
+                reinspected_user.username,
+            ),'').label("reinspected_by"),
         ).outerjoin(
             rejection_count,
             rejection_count.c.rej_id == models.ProductionBatchQC.id
@@ -259,6 +266,15 @@ def list_production_batch_qc(production_batch_id):
         ).outerjoin(
             models.PurchaseOrderItem,
             models.PurchaseOrderItem.id == models.ProductionBatchQC.purchase_order_item_id
+        ).outerjoin(
+            reinspected,
+            models.ProductionBatchQC.reinspection_qc_id == reinspected.id
+        ).outerjoin(
+            reinspected_user,
+            reinspected.inspected_by_user_id == reinspected_user.id
+        ).outerjoin(
+            reinspected_worker,
+            reinspected_user.worker_id == reinspected_worker.id
         ).where(
             models.ProductionBatch.id == production_batch_id
         ).order_by(

@@ -1,5 +1,6 @@
 :root {
     --border: #e4e9ef;
+    --tabulator_border: #dfe3e7;
     --border-dark: #919192;
     --background: #212529;
     --background-light: #e1ebf5;
@@ -15,6 +16,7 @@
     --sky-hover: #0f6995;
     --sub-bg: #f1f5f9;
     --surface: #ffffff;
+    --black: #000000;
 }
 
 .brand-mark {
@@ -514,29 +516,46 @@ th.sort-desc .bi-chevron-down {
     padding-right: 0.5rem;
     padding-left: 0.5rem;
     border-top: 1px solid var(--border);
+    
 }
 
 .batch-progress .progress {
     position: relative;
+    border-radius: 0.5rem;
 }
 
 .batch-progress .progress-bar {
     position: relative;
-    z-index: 1;
+    z-index: 0;
 }
 
 .progress-bar-text {
     position: absolute;
     inset: 0;
-    z-index: 0;
+    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: center;
     pointer-events: none;
-    color: var(--un-muted);
+    color: var(--black);
 }
 
 .progress-bar-text span {
+    font-size: 12px;
+}
+
+.po-progress-bar-text {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    color: var(--black);
+}
+
+.po-progress-bar-text span {
     font-size: 12px;
 }
 
@@ -675,3 +694,110 @@ th.sort-desc .bi-chevron-down {
   font-size: 14px;
   padding: 4px 8px; /* optional: adjust item height/spacing */
 }
+
+/*-- Inspection Table -*/
+/* Outer table border */
+#table-inspection.tabulator {
+  border: 1px solid var(--tabulator_border);
+  border-radius: 6px;
+}
+
+/* Header bottom border and column dividers */
+#table-inspection .tabulator-header {
+  border-bottom: 1px solid var(--tabulator_border);
+}
+
+#table-inspection .tabulator-header .tabulator-col {
+  border-right: 1px solid var(--tabulator_border);
+}
+
+/* Row dividers and cell borders (grid style) */
+#table-inspection .tabulator-row {
+  border-bottom: 1px solid var(--tabulator_border);
+}
+
+#table-inspection .tabulator-row .tabulator-cell {
+  border-right: 1px solid var(--tabulator_border);
+}
+
+/* Remove trailing right border on the last column */
+#table-inspection .tabulator-header .tabulator-col:last-child,
+#table-inspection .tabulator-row .tabulator-cell:last-child {
+  border-right: none;
+}
+
+.table-inspection {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.strikethrough {
+text-decoration: line-through;
+color: #999;
+}
+
+/* Delivery Form */
+
+.delivery-fields {
+    display: grid;
+    grid-template-columns: 0.5fr 0.5fr 1fr;
+    gap: 0.5rem;
+}
+
+/*-- Delivery Items Table -*/
+/* Outer table border */
+#delivery-item-table.tabulator {
+  border: 1px solid var(--tabulator_border);
+  border-radius: 6px;
+}
+
+/* Remove alternating row stripes */
+#delivery-item-table .tabulator-row,
+#delivery-item-table .tabulator-row.tabulator-row-even {
+  background-color: transparent; /* or your desired row background, e.g., #111827 */
+}
+
+
+/* Header bottom border and column dividers */
+#delivery-item-table .tabulator-header {
+  border-bottom: 1px solid var(--tabulator_border);
+}
+
+#delivery-item-table .tabulator-header .tabulator-col {
+  border-right: 1px solid var(--tabulator_border);
+}
+
+/* Row dividers and cell borders (grid style) */
+#delivery-item-table .tabulator-row {
+  border-bottom: 1px solid var(--tabulator_border);
+}
+
+#delivery-item-table .tabulator-row .tabulator-cell {
+  border-right: 1px solid var(--tabulator_border);
+  padding: 0.5rem;
+}
+
+/* Remove trailing right border on the last column */
+#delivery-item-table .tabulator-header .tabulator-col:last-child,
+#delivery-item-table .tabulator-row .tabulator-cell:last-child {
+  border-right: none;
+}
+
+.table-delivery-items {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Border around the Deliver cells */
+#delivery-item-table .tabulator-row .tabulator-cell[tabulator-field="deliver_quantity"] {
+  border-left: 1px solid var(--border-dark);
+  border-right: 1px solid var(--border-dark);
+  border-top: 1px solid var(--border-dark);
+  border-bottom: 1px solid var(--border-dark);
+}
+
+/* Optional: outline around individual Deliver cells */
+#delivery-item-table .tabulator-row .tabulator-cell[tabulator-field="deliver_quantity"] {
+  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.35);
+}
+

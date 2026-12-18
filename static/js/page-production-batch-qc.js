@@ -294,8 +294,9 @@ function comparisonFilterFunc(headerValue, rowValue) {
 //initialize table
 var table = new Tabulator("#table-inspection", {
     data:tabledata,           //load row data from array
-    layout:"fitDataStretch",      //fit columns to width of table
-    responsiveLayout:"hide",  //hide columns that don't fit on the table
+    maxHeight: "70vh",      // optional: caps height relative to viewport on resize
+    layout:"fitData",      //fit columns to data width; horizontal scrollbar appears when total width exceeds the table
+    responsiveLayout:false,  //never collapse columns - show all with horizontal scroll
     addRowPos:"top",          //when adding a new row, add it to the top of the table
     history:false,             //allow undo and redo actions on the table
     pagination:"local",       //paginate the data
@@ -401,15 +402,24 @@ var table = new Tabulator("#table-inspection", {
         },
         {title:"Inspected By", field:"inspected_by", editor:"label", headerFilter: "input", clearable: true,},
         {title:"Inspected At", field:"inspected_at", editor:"label", headerFilter: "input", clearable: true,},
+        {title:"Reinspect", field:"reinspect", editor:"label", headerSort: false, formatter: reinspectButtonFormatter},
+        {title:"Reinspect Code", field:"reinspected_code", editor:"label", headerFilter: "input", clearable: true,
+          formatter: "link",
+          formatterParams: {
+              labelField: "reinspected_code",
+              url: (cell) => "/inspections/" + cell.getData().reinspected_id + "/form",
+              target: "_self",
+          },
+          headerFilter: "input",
+          clearable: true,
+        },
+        {title:"Reinspected By", field:"reinspected_by", editor:"label", headerFilter: "input", clearable: true,},
+        {title:"Reinspected At", field:"reinspected_at", editor:"label", headerFilter: "input", clearable: true,},
+        {title:"Void", field:"void", editor:"label", headerSort: false, formatter: voidButtonFormatter},
+        {title:"Void Request By", field:"void_requested_by", editor:"label", headerFilter: "input", clearable: true,},
         {title:"Voided By", field:"voided_by", editor:"label", headerFilter: "input", clearable: true,},
         {title:"Voided At", field:"voided_at", editor:"label", headerFilter: "input", clearable: true,},
         {title:"Void Reason", field:"void_reason", editor:"label", headerFilter: "input", clearable: true,},
-        {title:"Void", field:"void", editor:"label", headerSort: false,
-            formatter: voidButtonFormatter
-        },
-        {title:"Reinspect", field:"reinspect", editor:"label", headerSort: false,
-            formatter: reinspectButtonFormatter
-        },
     ],
 });
 

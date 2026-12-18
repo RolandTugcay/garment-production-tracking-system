@@ -99,7 +99,7 @@
                                     </div>
                                     <div class="card-header-search">
                                         <div class="input-group input-group-sm">
-                                            <span class="input-group-text">
+                                            <!-- <span class="input-group-text">
                                                 <i class="bi bi-search" aria-hidden="true"></i>
                                             </span>
                                             <input
@@ -108,7 +108,8 @@
                                                 class="form-control"
                                                 placeholder="Filter rows…"
                                                 aria-label="Filter rows"
-                                            >
+                                            > -->
+                                            
                                         </div>
                                     </div>
                                 </div>
@@ -116,11 +117,10 @@
                         </div>
 
                         <div class="card-body">
-                            <div class="fs-7" id="table-inspection" name="inspection_table"
+                            <div class="table-inspection fs-7" id="table-inspection" name="inspection_table"
                                 data-inspections='{{ inspections | tojson }}'
                                 data-user-role="{{ current_user.role }}"
                             ></div>
-                            </div>
                         </div>
 
                     <!--begin::Batch View More Canvas -->

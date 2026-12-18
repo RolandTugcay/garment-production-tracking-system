@@ -141,10 +141,12 @@
                                             <div class="inspect-grid-row-2">
                                                 <div class="mb-3">
                                                     <label for="inspection-stage" class="form-label fs-7">Stage</label>
-                                                    <select class="form-select fs-7" id="inspection-stage" name="stage" required {% if inspection %}disabled{% endif %}>
+                                                    <select class="form-select fs-7" id="inspection-stage" name="stage" required {% if inspection or reinspect_mode or current_user.role != 'Manager' %}disabled{% endif %}>
                                                         {% set qc_stage = inspection.stage if inspection else 'Internal' %}
                                                         <option value="Internal" {% if qc_stage == 'Internal' %}selected{% endif %}>Internal</option>
+                                                        {% if current_user.role == 'Manager' %}
                                                         <option value="External" {% if qc_stage == 'External' %}selected{% endif %}>External</option>
+                                                        {% endif %}
                                                     </select>
                                                 </div>
                                                 <div class="mb-3">
@@ -173,7 +175,7 @@
                                                                 data-item-size="{{ item.size }}"
                                                                 data-item-quantity="{{ item.quantity }}"
                                                                 data-item-rem-qty="{{ item.rem_qty}}"
-                                                                {% if item.rem_qty == 0 and not reinspect_mode %}disabled{%endif%}
+                                                                {% if item.rem_qty == 0 and not reinspect_mode %}class="strikethrough" disabled{%endif%}
                                                                 {% if (inspection and inspection.purchase_order_item_id == item.id) or (reinspect_mode and reinspection.po_item_id == item.id) %}selected{% endif %}
                                                             >
                                                                 {{ item.color }} — {{ item.size }} ({{ item.rem_qty }}/{{ item.po_item_qty }})
@@ -404,10 +406,12 @@
                                 <div class="form-footer">
                                     <div>
                                         <span class="fs-7">
+                                            {% if inspection.inspected_at %}
                                             {% if inspector_first_name and inspector_last_name %}
                                                 Inspected By: {{ inspector_first_name }} {{ inspector_last_name }}
                                             {% else %}
                                                 Inspected By: {{ inspector_username }}
+                                            {% endif %}
                                             {% endif %}
                                         </span><br>
                                         <span class="fs-7">

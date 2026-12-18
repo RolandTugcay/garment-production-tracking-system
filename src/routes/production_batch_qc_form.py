@@ -15,7 +15,7 @@ from flask import (
 from flask_login import current_user, login_required
 from pathlib import Path
 from datetime import datetime
-from sqlalchemy import func
+from sqlalchemy import and_, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 
@@ -54,9 +54,14 @@ def load_po_items_for_batch(batch):
     if not batch or batch.purchase_order_id is None:
         return []
 
-    inspected_expr = func.coalesce(func.sum(models.ProductionBatchQC.quantity), 0)
+    inspected_expr = func.coalesce(
+        func.sum(models.ProductionBatchQC.quantity),
+        0,
+    )
     inspected_qty = inspected_expr.label("inspected_qty")
-    rem_qty = (models.PurchaseOrderItem.quantity - inspected_expr).label("rem_qty")
+    rem_qty = (
+        models.PurchaseOrderItem.quantity - inspected_expr
+    ).label("rem_qty")
 
     stmt = (
         db.select(
@@ -69,13 +74,24 @@ def load_po_items_for_batch(batch):
             inspected_qty,
             rem_qty,
         )
+        .select_from(models.ProductionBatch)
+        .join(
+            models.PurchaseOrderItem,
+            (models.ProductionBatch.purchase_order_id
+            == models.PurchaseOrderItem.purchase_order_id)
+            & (models.ProductionBatch.item_code == models.PurchaseOrderItem.code),
+        )
         .outerjoin(
             models.ProductionBatchQC,
-            models.PurchaseOrderItem.id == models.ProductionBatchQC.purchase_order_item_id,
+            (models.ProductionBatchQC.purchase_order_item_id
+            == models.PurchaseOrderItem.id)
+            & (models.ProductionBatchQC.voided_at.is_(None))
+            & (models.ProductionBatchQC.type == "Initial")
+            & (models.ProductionBatchQC.stage == "Internal"),
         )
         .where(
             models.PurchaseOrderItem.purchase_order_id == batch.purchase_order_id,
-            models.ProductionBatchQC.voided_at.is_(None),
+            models.ProductionBatch.id == batch.id,
         )
         .group_by(
             models.PurchaseOrderItem.id,
