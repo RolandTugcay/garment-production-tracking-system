@@ -845,7 +845,7 @@ class PurchaseOrderDelivery(db.Model):
     status = db.Column(
         db.String(50),
         nullable=True,
-        server_default="Drafted",
+        server_default="Completed",
     )
 
     created_at = db.Column(
@@ -978,6 +978,7 @@ class PurchaseOrderDeliveryRejections(db.Model):
         nullable=True,
     )
 
+    code = db.Column(db.String(50))
     quantity = db.Column(db.Integer, nullable=False)
     reason = db.Column(db.String(255), nullable=False)
 
