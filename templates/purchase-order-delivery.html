@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en" data-lte-primary="sky">
+  
+<!--begin::Head-->
+{% include 'head.html' %}
+<!--end::Head-->
+
+<!--begin::Body-->
+<body class="layout-fixed sidebar-expand-lg bg-body-tertiary">
+<!--begin::App Wrapper-->
+<div class="app-wrapper">
+    
+    <!--begin::Navbar-->
+    <nav class="app-header navbar navbar-expand bg-body">
+    <!--begin::Container-->
+        <div class="container-fluid">
+
+            <!--begin::Start Navbar Links-->
+            <ul class="navbar-nav">
+                <li class="nav-item">
+                    <a class="nav-link" data-lte-toggle="sidebar" href="#" role="button" aria-label="Toggle sidebar">
+                    <i class="bi bi-list"></i>
+                    </a>
+                </li>            
+                <li class="nav-item d-none d-md-block">
+                    <ol class="breadcrumb float-sm-end" style="margin-top: 7px;"> 
+                        <li class="breadcrumb-item"><a href="{{ url_for('index')}}">Home</a></li>
+                        <li class="breadcrumb-item"><a href="{{ url_for('purchase_orders.list_purchase_orders') }}">Purchase Orders</a></li>
+                        <li class="breadcrumb-item">
+                            <a href="{{ url_for('purchase_order_form.initialize_form', purchase_order_id=purchase_order.id) }}">
+                                {{ purchase_order.po_number }}
+                            </a>
+                        </li>
+                        <li class="breadcrumb-item active" aria-current="page">Deliveries</li>
+                    </ol>
+                </li>
+            </ul>
+            <!--end::Start Navbar Links-->
+
+            <!--end::End Navbar Links-->
+            {% include('end-navbar-links.html') %}
+            <!--end::End Navbar Links-->
+			
+			
+
+        </div>
+        <!--end::Container-->
+    </nav>
+    <!--end::Navbar-->
+
+    {% include 'sidebar.html' %}
+    
+	<!--begin::App Main-->
+    <main class="app-main">
+        <div style="margin-top: 10px;"></div>
+        <!--begin::App Content-->
+        <div class="app-content">
+            <!--begin::Container-->
+            <div class="container-fluid">
+                <!--begin::Row-->
+                <div class="row">
+                    <div class="col-12">
+                        <!--begin::Card-->
+                        <div class="card mb-4">
+                            <!--begin::Card Header-->
+                            <div class="card-header">
+                                <!-- <div class="row g-2 align-items-center"  style="width: 15%;">
+                                    <table>
+                                        <tr>
+                                            <td>
+                                                <span class="fs-7" style="color: var(--muted-alt);">PO Number:</span>
+                                            </td>
+                                            <td>
+                                                <span class="fs-7" style="font-weight: 700;">{{ purchase_order.po_number }}</span>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </div> -->
+                                <div class="row g-2 align-items-center pt-4">
+                                    <div class="col-12 col-md-8">
+                                        <h3 class="card-title">
+                                            <form action="" method="get" role="search">
+                                                <div class="input-group input-group-sm w-auto">
+                                                    <select class="form-control flex-shrink-0"
+                                                            id="delivery-search-field"
+                                                            name="search_field"
+                                                            style="width: 120px;">
+                                                        <option value="all_fields"
+                                                            {% if search_field == "all_fields" %}selected{% endif %}>All Fields
+														</option>
+														<option value="code"
+                                                            {% if search_field == "code" %}selected{% endif %}>Code
+														</option>
+                                                        <option value="delivery_date"
+                                                            {% if search_field == "delivery_date" %}selected{% endif %}>Delivery Date
+														</option>
+                                                        <option value="status"
+                                                            {% if search_field == "status" %}selected{% endif %}>Status
+														</option>
+                                                        <option value="created_by_worker_name"
+                                                            {% if search_field == "created_by_worker_name" %}selected{% endif %}>Created By
+														</option>
+                                                        <option value="created_at"
+                                                            {% if search_field == "created_at" %}selected{% endif %}>Created At
+														</option>
+                                                        <option value="updated_at"
+                                                            {% if search_field == "updated_at" %}selected{% endif %}>Updated At
+														</option>
+														<option value="voided_by_worker_name"
+                                                            {% if search_field == "voided_by_worker_name" %}selected{% endif %}>Voided By
+														</option>
+														<option value="voided_at"
+                                                            {% if search_field == "voided_at" %}selected{% endif %}>Voided At
+														</option>
+                                                    </select>
+                                                    <input type="search"
+                                                        id="delivery-search"
+                                                        name="q"
+                                                        class="form-control"
+                                                        placeholder="Search..."
+                                                        aria-label="Search delivery"
+                                                        value="{{ search_query }}"
+                                                        maxlength="100"
+                                                        style="width: 180px">
+                                                    <button class="btn btn-outline-secondary" type="submit" aria-label="Search">
+                                                        <i class="bi bi-search" aria-hidden="true"></i>
+                                                    </button>
+                                                </div>
+                                            </form>
+                                        </h3>
+                                    </div>
+                                    <div class="col-12 col-md-4">
+                                        <div class="d-flex flex-wrap justify-content-md-end gap-2">
+                                            <a href="{{ url_for('purchase_order_delivery_form.new_delivery', purchase_order_id=purchase_order.id) }}" 
+                                                class="btn btn-sm btn-primary"
+                                                title="Create new Delivery"
+                                            >
+                                                <i class="bi bi-plus me-1" aria-hidden="true"></i>New Delivery
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <!--end::Card Header-->
+
+                            <!--begin::Card Body-->
+                            <div class="card-body p-0">
+                                <div class="table-responsive">
+                                    {% macro sort_header(label, column, sort_by, sort_direction) %}
+                                        {% set active = sort_by == column %}
+                                        {% set next_direction = 'desc' if active and sort_direction == 'asc' else 'asc' %}
+                                        <th scope="col"
+                                            class="sortable{% if active %} sort-{{ sort_direction }}{% endif %}"
+                                            aria-sort="{% if active and sort_direction == 'asc' %}ascending{% elif active %}descending{% else %}none{% endif %}">
+                                            <a class="th-content text-reset text-decoration-none"
+                                                href="{{ url_for('purchase_order_delivery.list_delivery', purchase_order_id=purchase_order.id, sort=column, direction=next_direction, page=1, search_field=search_field, q=search_query) }}"
+                                                aria-label="Sort by {{ label }}">
+                                                <span>{{ label }}</span>
+                                                <span class="sort-icons" aria-hidden="true">
+                                                    <i class="bi bi-chevron-up"></i>
+                                                    <i class="bi bi-chevron-down"></i>
+                                                </span>
+                                            </a>
+                                        </th>
+                                    {% endmacro %}
+                                    <table class="table table-hover align-middle m-0 fs-7" role="table">
+                                        <thead>
+                                            <tr>
+                                                {{ sort_header("Code", "code", sort_by, sort_direction) }}
+                                                {{ sort_header("Delivery Date", "delivery_date", sort_by, sort_direction) }}
+                                                {{ sort_header("Status", "status", sort_by, sort_direction) }}
+                                                {{ sort_header("Quantity", "total_quantity", sort_by, sort_direction) }}
+                                                {{ sort_header("Rejected", "rejected_quantity", sort_by, sort_direction) }}
+                                                {{ sort_header("Passed", "passed_quantity", sort_by, sort_direction) }}
+                                                {{ sort_header("Notes", "notes", sort_by, sort_direction) }}
+                                                {{ sort_header("Created By", "created_by_worker_name", sort_by, sort_direction) }}
+                                                {{ sort_header("Created At", "created_at", sort_by, sort_direction) }}
+                                                {{ sort_header("Updated At", "updated_at", sort_by, sort_direction) }}
+                                                {{ sort_header("Redelivery Code", "redelivery_code", sort_by, sort_direction) }}
+												{{ sort_header("Voided By", "voided_by_worker_name", sort_by, sort_direction) }}
+                                                {{ sort_header("Voided At", "voided_at", sort_by, sort_direction) }}
+												{{ sort_header("Void Reason", "void_reason", sort_by, sort_direction) }}
+                                                <th class="text-end" scope="col">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% if deliveries|length > 0  %}
+                                            {% for delivery in deliveries %}
+                                            <tr>
+                                                <td class="text-primary" style="font-weight:500;">
+                                                    <a href="{{ url_for('purchase_order_delivery_form.initialize_form', delivery_id=delivery.id) }}"
+                                                        aria-label="View delivery items for {{ delivery.code }}" 
+                                                        title="View delivery items"
+                                                    >
+                                                    {{ delivery.code }}
+                                                    </a>
+                                                </td>
+												<td>{{ delivery.delivery_date }}</td>
+												<td>
+                                                    {% if delivery.status == 'Completed' %}
+                                                        <span class="badge green">Completed</span>
+                                                    {% elif delivery.status == 'Needs rework' %}
+                                                        <span class="badge yellow">Needs rework</span>
+                                                    {% elif delivery.status == 'Voided' %}
+                                                        <span class="badge gray">Voided</span>
+                                                    {% else %}
+                                                        <span class="badge gray">Drafted</span>
+                                                    {% endif %}
+                                                </td>
+                                                <td>{{ "{:,}".format(total_qty_by_del_id.get(delivery.id, 0)) }}</td>
+                                                <td>{% set rejected_qty = rejected_qty_by_del_id.get(delivery.id, 0) %}
+                                                    {% if rejected_qty > 0 %}
+                                                        {% if delivery.redelivery_id is none %}
+                                                            <span style="color: green;">{{ "{:,}".format(rejected_qty) }}</span>
+                                                        {% else %}
+                                                            <span style="color: red;">{{ "{:,}".format(rejected_qty) }}</span>
+                                                        {% endif %}
+                                                    {% else %}
+                                                        {{ "{:,}".format(rejected_qty) }}
+                                                    {% endif %}
+                                                </td>
+                                                <td>{{ "{:,}".format(passed_qty_by_del_id.get(delivery.id, 0)) }}</td>
+                                                <td>{{ delivery.notes or '' }}</td>
+                                                <td>{{ creator_name_by_del_id.get(delivery.id, '') }}</td>
+                                                <td>{{ delivery.created_at.strftime("%Y-%m-%d %I:%M %p") if delivery.created_at }}</td>
+                                                <td>{{ delivery.updated_at.strftime("%Y-%m-%d %I:%M %p") if delivery.updated_at }}</td>
+                                                <td>
+                                                    {% if delivery.redelivery_id %}
+                                                    {{ redelivery_code_by_del_id.get(delivery.id, '') }}
+                                                    {% endif %}
+                                                </td>
+                                                <td>{{ voided_name_by_del_id.get(delivery.id, '') }}</td>
+                                                <td>{{ delivery.voided_at.strftime("%Y-%m-%d %I:%M %p") if delivery.voided_at }}</td>
+                                                <td>{{ delivery.void_reason or '' }}</td>
+                                                <td class="text-end">
+                                                    {% if rejected_qty > 0 %}
+                                                    <button type="button"
+                                                            class="btn btn-sm btn-outline-primary"
+                                                            aria-label="Create delivery"
+                                                            title="Create delivery"
+                                                            
+															data-bs-toggle="modal"
+															data-bs-target="#modal-create-delivery"
+															data-delivery-url=""
+															data-delivery-id=""
+															data-delivery-code=""
+                                                    >
+                                                        <i class="bi bi-truck" aria-hidden="true"></i>
+                                                    </button>
+                                                    {% endif %}
+                                                    <button type="button"
+                                                            class="btn btn-sm btn-outline-warning"
+                                                            aria-label="Rejections"
+                                                            title="Rejections"
+                                                    >
+                                                        <i class="bi bi-hand-thumbs-down-fill" aria-hidden="true"></i>
+                                                    </button>
+                                                    <button type="button"
+                                                            class="btn btn-sm btn-outline-danger"
+                                                            aria-label="Void delivery"
+                                                            title="Void delivery"
+                                                            
+															data-bs-toggle="modal"
+															data-bs-target="#modal-void-delivery"
+															data-void-url=""
+															data-delivery-id=""
+															data-delivery-code=""
+                                                    >
+                                                        <i class="bi bi-slash-circle" aria-hidden="true"></i>
+                                                    </button>
+                                                    
+                                                </td>
+                                            </tr>
+                                            {% endfor %}
+                                            {% else %}
+                                            <tr>
+                                                <td colspan="14" class="text-center text-body-secondary py-2">
+                                                    No delivery have been created yet.
+                                                </td>
+                                            </tr>
+                                            {% endif %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <!-- /.table-responsive -->
+                            </div>
+                            <!--end::Card Body-->
+                        
+                            <!--begin::Card Footer-->
+                            <div class="card-footer clearfix">
+                                <div class="float-start pt-1 fs-7 text-body-secondary">
+                                    {% if pagination.total %}
+                                        Showing {{ pagination.first }} to {{ pagination.last }}
+                                        of {{ pagination.total }} deliveries
+                                    {% else %}
+                                        No deliveries to display
+                                    {% endif %}
+                                </div>
+
+                                {% if pagination.pages > 1 %}
+                                <nav aria-label="Purchase order class pages">
+                                    <ul class="pagination pagination-sm m-0 float-end">
+                                        <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+                                            {% if pagination.has_prev %}
+                                                <a class="page-link"
+                                                    href="{{ url_for('purchase_order_delivery.list_delivery',
+                                                        purchase_order_id=purchase_order.id,
+                                                        page=pagination.prev_num, 
+                                                        sort=sort_by, 
+                                                        direction=sort_direction,
+                                                        search_field=search_field,
+                                                        q=search_query
+                                                    ) }}"
+                                                    aria-label="Previous">«</a>
+                                            {% else %}
+                                                <span class="page-link" aria-hidden="true">«</span>
+                                            {% endif %}
+                                        </li>
+
+                                        {% for page_num in pagination.iter_pages(
+                                            left_edge=1,
+                                            right_edge=1,
+                                            left_current=1,
+                                            right_current=2
+                                        ) %}
+                                            {% if page_num %}
+                                                <li class="page-item {% if page_num == pagination.page %}active{% endif %}">
+                                                    {% if page_num == pagination.page %}
+                                                        <span class="page-link" aria-current="page">{{ page_num }}</span>
+                                                    {% else %}
+                                                        <a class="page-link"
+                                                            href="{{ url_for('purchase_order_delivery.list_delivery',
+                                                                purchase_order_id=purchase_order.id,
+                                                                page=page_num, 
+                                                                sort=sort_by, 
+                                                                direction=sort_direction,
+                                                                search_field=search_field,
+                                                                q=search_query
+                                                            ) }}">
+                                                            {{ page_num }}
+                                                        </a>
+                                                    {% endif %}
+                                                </li>
+                                            {% else %}
+                                                <li class="page-item disabled">
+                                                    <span class="page-link">…</span>
+                                                </li>
+                                            {% endif %}
+                                        {% endfor %}
+
+                                        <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+                                            {% if pagination.has_next %}
+                                                <a class="page-link"
+                                                    href="{{ url_for('purchase_order_delivery.list_delivery',
+                                                    purchase_order_id=purchase_order.id,
+                                                    page=pagination.next_num,
+                                                    sort=sort_by, 
+                                                    direction=sort_direction,
+                                                    search_field=search_field,
+                                                    q=search_query
+                                                ) }}"
+                                                aria-label="Next">»</a>
+                                            {% else %}
+                                                <span class="page-link" aria-hidden="true">»</span>
+                                            {% endif %}
+                                        </li>
+                                    </ul>
+                                </nav>
+                                {% endif %}
+                            </div>
+                            <!--end::Card Footer-->
+
+                        </div>
+                        <!--end::Card-->
+                    </div>
+                    <!-- /.col -->
+                </div>
+                <!--end::Row-->
+
+                <!--begin::Delete Modal-->
+                <div class="modal fade" id="modal-delete-delivery" 
+                    tabindex="-1" 
+                    aria-labelledby="modal-delete-delivery-label" aria-hidden="true">
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <form id="delivery-form-del"
+                                action="#"
+                                method="post">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <div class="modal-header">
+                                    <h5 class="modal-title fs-6" id="modal-delete-delivery-label">Delete delivery</h5>
+                                    <button
+                                    type="button"
+                                    class="btn-close"
+                                    data-bs-dismiss="modal"
+                                    aria-label="Close"
+                                    ></button>
+                                </div>
+                                <div class="modal-body">
+                                    <p class="mb-0 fs-7" id="modal-delete-delivery-message"></p>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-danger">Delete</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                <!--end::Delete Modal-->
+				
+				<!--begin::Void Modal-->
+                <div class="modal fade" id="modal-void-delivery" 
+                    tabindex="-1" 
+                    aria-labelledby="modal-void-delivery-label" aria-hidden="true">
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <form id="delivery-form-del"
+                                action="#"
+                                method="post">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <div class="modal-header">
+                                    <h5 class="modal-title fs-6" id="modal-void-delivery-label">Void delivery</h5>
+                                    <button
+                                    type="button"
+                                    class="btn-close"
+                                    data-bs-dismiss="modal"
+                                    aria-label="Close"
+                                    ></button>
+                                </div>
+                                <div class="modal-body">
+                                    <p class="mb-0 fs-7" id="modal-void-delivery-message"></p>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-danger">Void</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                <!--end::Void Modal-->
+
+            </div>
+            <!--end::Container-->
+        </div>
+        <!--end::App Content-->
+
+    </main>
+    <!--end::App Main-->
+
+    <!--begin::Footer-->
+    {% include 'footer.html' %}
+    <!--end::Footer-->
+
+</div>
+<!--end::App Wrapper-->
+
+<!--begin:: toast message-->
+{% include 'toast-message.html' %}
+<!--end:: toast message-->
+
+<!--begin::Script-->
+{% include 'script.html' %}
+<!--end::Script-->
+
+<script src="{{ url_for('static', filename='js/page-purchase-order-delivery.js') }}" defer></script>
+
+</body>
+<!--end::Body-->
+</html>
