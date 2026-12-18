@@ -170,11 +170,11 @@ def list_purchase_orders():
     # Validate the requested sort field and direction.
     sort_by = request.args.get("sort", "updated_at")
     if sort_by not in sort_columns:
-        sort_direction = (request.args.get("direction", "desc") or "desc").lower()
+        sort_by = "id"
 
-    sort_direction = (request.args.get("direction", "asc") or "asc").lower()
+    sort_direction = (request.args.get("direction", "desc") or "desc").lower()
     if sort_direction not in {"asc", "desc"}:
-        sort_direction = "asc"
+        sort_direction = "desc"
 
     # Build and apply the sort expression.
     sort_column = sort_columns[sort_by]
