@@ -67,17 +67,17 @@
                                                             style="width: 120px;">
                                                         <option value="all_fields"
                                                             {% if search_field == "all_fields" %}selected{% endif %}>All Fields</option>
-                                                        <option value="code"
+                                                        <option value="po_number"
                                                             {% if search_field == "po_number" %}selected{% endif %}>PO Number</option>
                                                         <option value="customer_name"
                                                             {% if search_field == "customer_name" %}selected{% endif %}>Customer Name</option>
-                                                        <option value="hire_date"
+                                                        <option value="order_date"
                                                             {% if search_field == "order_date" %}selected{% endif %}>Order Date</option>
-                                                        <option value="hire_date"
+                                                        <option value="due_date"
                                                             {% if search_field == "due_date" %}selected{% endif %}>Due Date</option>
                                                         <option value="status"
                                                             {% if search_field == "status" %}selected{% endif %}>Status</option>
-                                                        <option value="customer_name"
+                                                        <option value="created_by_worker_name"
                                                             {% if search_field == "created_by_worker_name" %}selected{% endif %}>Created By</option>
                                                         <option value="created_at"
                                                             {% if search_field == "created_at" %}selected{% endif %}>Created At</option>
@@ -145,6 +145,8 @@
                                                 {{ sort_header("Order Date", "order_date", sort_by, sort_direction) }}
                                                 {{ sort_header("Due Date", "due_date", sort_by, sort_direction) }}
                                                 {{ sort_header("Status", "status", sort_by, sort_direction) }}
+                                                {{ sort_header("Total Quantity", "total_quantity", sort_by, sort_direction) }}
+                                                {{ sort_header("Progress", "progress_pct", sort_by, sort_direction) }}
                                                 {{ sort_header("Created By", "created_by_worker_name", sort_by, sort_direction) }}
                                                 {{ sort_header("Created At", "created_at", sort_by, sort_direction) }}
                                                 {{ sort_header("Updated At", "updated_at", sort_by, sort_direction) }}
@@ -155,7 +157,12 @@
                                             {% for purchase_order in purchase_orders %}
                                             <tr>
                                                 <td class="text-primary" style="font-weight:500;">
-                                                    {{ purchase_order.po_number }}</a>
+                                                    <a href="{{ url_for('purchase_order_form.initialize_form', purchase_order_id=purchase_order.id) }}"
+                                                        aria-label="Edit details for {{ purchase_order.po_number or purchase_order.id }}"
+                                                        title="Edit/View details"
+                                                    >
+                                                    {{ purchase_order.po_number }}
+                                                    </a>
                                                 </td>
                                                 <td>{{ customer_name_by_po_id.get(purchase_order.id, "") }}</td>
                                                 <td>{{ purchase_order.order_date or "" }}</td>
@@ -177,15 +184,37 @@
                                                         <span class="badge red">{{ purchase_order.status }}</span>
                                                     {% endif %}
                                                 </td>
+                                                <td>
+                                                    {{ "{:,}".format(total_quantity_by_po_id.get(purchase_order.id, 0)) }}
+                                                </td>
+                                                <td>
+                                                    {% set pct = progress_pct_by_po_id.get(purchase_order.id, 0) %}
+                                                    <div class="progress progress-lg"
+                                                        role="progressbar"
+                                                        aria-label="Purchase order progress"
+                                                        aria-valuenow="{{ pct }}"
+                                                        aria-valuemin="0" aria-valuemax="100"
+                                                        style="position: relative; height: 1.25rem; border-radius: 0.375rem;">
+                                                        <div class="progress-bar bg-success progress-bar-animated"
+                                                            data-progress="{{ pct }}"
+                                                            style="border-radius: 0.375rem;">
+                                                        </div>
+                                                        <div class="po-progress-bar-text">
+                                                            <span>{{ pct }}%</span>
+                                                        </div>
+                                                    </div>
+                                                </td>
                                                 <td>{{ creator_name_by_po_id.get(purchase_order.id, "") }}</td>
                                                 <td>{{ purchase_order.created_at.strftime("%Y-%m-%d %I:%M %p") }}</td>
                                                 <td>{{ purchase_order.updated_at.strftime("%Y-%m-%d %I:%M %p") }}</td>
                                                 <td class="text-end">
-                                                    <a href="{{ url_for('purchase_order_form.initialize_form', purchase_order_id=purchase_order.id) }}"
-                                                        aria-label="Edit details for {{ purchase_order.po_number or purchase_order.id }}"
-                                                        title="Edit details for {{ purchase_order.po_number or purchase_order.id }}"
-                                                        class="btn btn-sm btn-outline-secondary"
-                                                    ><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                                                    {% if pct > 0 %}
+                                                    <a href="{{ url_for('purchase_order_delivery.list_delivery', purchase_order_id=purchase_order.id)  }}"
+                                                        aria-label="Manage deliveries for {{ purchase_order.po_number or purchase_order.id }}"
+                                                        title="Manage Deliveries"
+                                                        class="btn btn-sm btn-outline-primary"
+                                                    ><i class="bi bi-truck" aria-hidden="true"></i></a>
+                                                    {% endif %}
 
                                                     {% set can_delete_po = (
                                                         purchase_order.status == 'Drafted'
@@ -194,7 +223,7 @@
                                                     <button type="button"
                                                             class="btn btn-sm btn-outline-danger"
                                                             aria-label="Delete purchase order {{ purchase_order.po_number or purchase_order.id }}"
-                                                            title="Delete purchase order {{ purchase_order.po_number if purchase_order.po_number else '' }}"
+                                                            title="Delete purchase order"
                                                             
                                                             {% if can_delete_po %}
                                                                 data-bs-toggle="modal"
@@ -212,7 +241,7 @@
                                             </tr>
                                             {% else %}
                                             <tr>
-                                                <td colspan="10" class="text-center text-body-secondary py-2">
+                                                <td colspan="11" class="text-center text-body-secondary py-2">
                                                     No purchase order have been created yet.
                                                 </td>
                                             </tr>
