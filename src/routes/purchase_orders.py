@@ -85,8 +85,26 @@ def list_purchase_orders():
         .cte("po_item_total_qty")
     )
 
+    po_delivered = (
+        select(
+            models.PurchaseOrderDelivery.purchase_order_id.label("purchase_order_id"),
+            func.sum(models.PurchaseOrderDeliveryItems.quantity).label("delivered"),
+        )
+        .join(
+            models.PurchaseOrderDeliveryItems,
+            models.PurchaseOrderDelivery.id == models.PurchaseOrderDeliveryItems.purchase_order_delivery_id,
+        )
+        .where(
+            models.PurchaseOrderDelivery.voided_at.is_(None),
+            models.PurchaseOrderDelivery.type == "Initial",
+        )
+        .group_by(models.PurchaseOrderDelivery.purchase_order_id)
+        .cte("po_delivered")
+    )
+
     total_quantity = func.coalesce(po_item_total_qty.c.quantity, 0)
     inspected = func.coalesce(po_inspected.c.inspected, 0)
+    delivered = func.coalesce(po_delivered.c.delivered, 0)
 
     progress_pct = case(
         (
@@ -103,6 +121,21 @@ def list_purchase_orders():
         ),
     ).label("progress_pct")
 
+    delivered_pct = case(
+        (
+            (total_quantity == 0) | (delivered == 0),
+            0,
+        ),
+        else_=cast(
+            func.round(
+                cast(po_delivered.c.delivered, Numeric)
+                / po_item_total_qty.c.quantity
+                * 100
+            ),
+            Integer,
+        ),
+    ).label("delivered_pct")
+
     statement = (
         select(
             models.PurchaseOrder,
@@ -117,6 +150,10 @@ def list_purchase_orders():
         .outerjoin(
             po_inspected,
             models.PurchaseOrder.id == po_inspected.c.purchase_order_id,
+        )
+        .outerjoin(
+            po_delivered,
+            models.PurchaseOrder.id == po_delivered.c.purchase_order_id,
         )
         .outerjoin(
             models.Customer,
@@ -160,7 +197,10 @@ def list_purchase_orders():
         "customer_name": customer_name,
         "status": models.PurchaseOrder.status,
         "total_quantity": total_quantity,
-        "progress_pct": progress_pct,
+        "inspected": inspected,
+        "inspected_pct": progress_pct,
+        "delivered": delivered,
+        "delivered_pct": delivered_pct,
         "notes": models.PurchaseOrder.notes,
         "created_by_worker_name": created_by_worker_name,
         "created_at": models.PurchaseOrder.created_at,
@@ -200,6 +240,9 @@ def list_purchase_orders():
     creator_name_by_po_id = {}
     progress_pct_by_po_id = {}
     total_quantity_by_po_id = {}
+    inspected_by_po_id = {}
+    delivered_pct_by_po_id = {}
+    delivered_by_po_id = {}
 
     if purchase_order_ids:
         display_rows = db.session.execute(
@@ -273,6 +316,28 @@ def list_purchase_orders():
         for row in progress_rows:
             progress_pct_by_po_id[row.purchase_order_id] = int(row.progress_pct or 0)
 
+        # Fetch inspected quantities for the current page's POs using the same logic as the main query
+        inspected_rows = db.session.execute(
+            db.select(
+                models.ProductionBatch.purchase_order_id.label("purchase_order_id"),
+                func.coalesce(func.sum(models.ProductionBatchQC.quantity), 0).label("inspected"),
+            )
+            .join(
+                models.ProductionBatchQC,
+                models.ProductionBatch.id == models.ProductionBatchQC.production_batch_id,
+            )
+            .where(
+                models.ProductionBatch.purchase_order_id.in_(purchase_order_ids),
+                models.ProductionBatchQC.voided_at.is_(None),
+                models.ProductionBatchQC.type == "Initial",
+                models.ProductionBatchQC.stage == "Internal",
+            )
+            .group_by(models.ProductionBatch.purchase_order_id)
+        ).all()
+
+        for row in inspected_rows:
+            inspected_by_po_id[row.purchase_order_id] = int(row.inspected or 0)
+
         if purchase_order_ids:
             total_quantity_rows = db.session.execute(
                 db.select(
@@ -285,6 +350,58 @@ def list_purchase_orders():
 
         for row in total_quantity_rows:
             total_quantity_by_po_id[row.purchase_order_id] = int(row.quantity or 0)
+
+        # Fetch delivered quantities and percentages for the current page's POs using the same logic as the main query
+        delivered_rows = db.session.execute(
+            db.select(
+                models.PurchaseOrder.id.label("purchase_order_id"),
+                func.coalesce(
+                    func.sum(models.PurchaseOrderDeliveryItems.quantity), 0
+                ).label("delivered"),
+                case(
+                    (
+                        func.coalesce(po_item_total_qty.c.quantity, 0) == 0,
+                        0,
+                    ),
+                    else_=cast(
+                        func.round(
+                            cast(
+                                func.coalesce(
+                                    func.sum(models.PurchaseOrderDeliveryItems.quantity), 0
+                                ),
+                                Numeric,
+                            )
+                            / po_item_total_qty.c.quantity
+                            * 100
+                        ),
+                        Integer,
+                    ),
+                ).label("delivered_pct"),
+            )
+            .outerjoin(
+                models.PurchaseOrderDelivery,
+                (models.PurchaseOrderDelivery.purchase_order_id == models.PurchaseOrder.id)
+                & (models.PurchaseOrderDelivery.voided_at.is_(None))
+                & (models.PurchaseOrderDelivery.type == "Initial"),
+            )
+            .outerjoin(
+                models.PurchaseOrderDeliveryItems,
+                models.PurchaseOrderDelivery.id == models.PurchaseOrderDeliveryItems.purchase_order_delivery_id,
+            )
+            .outerjoin(
+                po_item_total_qty,
+                models.PurchaseOrder.id == po_item_total_qty.c.purchase_order_id,
+            )
+            .where(models.PurchaseOrder.id.in_(purchase_order_ids))
+            .group_by(
+                models.PurchaseOrder.id,
+                po_item_total_qty.c.quantity,
+            )
+        ).all()
+
+        for row in delivered_rows:
+            delivered_by_po_id[row.purchase_order_id] = int(row.delivered or 0)
+            delivered_pct_by_po_id[row.purchase_order_id] = int(row.delivered_pct or 0)
 
     # Send purchase order records and page controls to the template.
     return render_template(
@@ -299,6 +416,9 @@ def list_purchase_orders():
         creator_name_by_po_id=creator_name_by_po_id,
         progress_pct_by_po_id=progress_pct_by_po_id,
         total_quantity_by_po_id=total_quantity_by_po_id,
+        delivered_pct_by_po_id=delivered_pct_by_po_id,
+        delivered_by_po_id=delivered_by_po_id,
+        inspected_by_po_id=inspected_by_po_id,
     )
 
 #=========================== PURCHASE ORDER READ AND VALIDATE FORM ===========================

@@ -26,6 +26,7 @@
                     <ol class="breadcrumb float-sm-end" style="margin-top: 7px;"> 
                         <li class="breadcrumb-item"><a href="{{ url_for('index')}}">Home</a></li>
                         <li class="breadcrumb-item"><a href="{{ url_for('purchase_orders.list_purchase_orders') }}">Purchase Orders</a></li>
+                        <li class="breadcrumb-item active">{{ purchase_order.po_number if purchase_order.po_number else 'New'}}</li>
                         <li class="breadcrumb-item active" aria-current="page">Form</li>
                     </ol>
                 </li>

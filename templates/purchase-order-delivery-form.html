@@ -62,7 +62,7 @@
 
                         <!--begin::Card-->
                         <div class="form-container">
-                            <form action=""
+                            <form action="{{ url_for('purchase_order_delivery_form.save_redelivery', delivery_id=redelivery.source_delivery_id) if redelivery else '' }}"
                                method="POST"
                                enctype="multipart/form-data"
                             >
@@ -84,12 +84,14 @@
                                             </table>
                                         </div> -->
                                         <div class="pt-2">
-                                            <h1>{{ 'View Delivery' if delivery else 'New Delivery' }}</h1>
+                                            <h1>{{ 'Redelivery — ' + redelivery.source_code if redelivery else ('View Delivery' if delivery else 'New Delivery') }}</h1>
                                         </div>
                                     </div>
                                     <div class="po-status">
                                         <span class="po-status-label">Status:</span>
-                                        {% if delivery.status == 'Completed' %}
+                                        {% if redelivery %}
+                                            <span class="badge blue">Redelivery of {{ redelivery.source_code }}</span>
+                                        {% elif delivery.status == 'Completed' %}
                                             <span class="badge green">Completed</span>
                                         {% elif delivery.status == 'Needs rework' %}
                                             <span class="badge yellow">Needs rework</span>
@@ -168,6 +170,16 @@
                                         data-user-role="{{ current_user.role }}"
                                     ></div>
                                 </div>
+                                {% elif redelivery %}
+                                <div class="card-body pt-2">
+                                    {# Redelivery: items are pre-filled from the original
+                                       delivery's non-voided rejections and are not editable. #}
+                                    <div class="table-delivery-items fs-7" id="delivery-item-table" name="delivery_item_table"
+                                        data-delivery-items='{{ redelivery_items | tojson }}'
+                                        data-user-role="{{ current_user.role }}"
+                                        data-redelivery="true"
+                                    ></div>
+                                </div>
                                 {% else %}
                                 <div class="card-body pt-2">
                                     <div class="table-delivery-items fs-7" id="delivery-item-table" name="delivery_item_table"
@@ -227,7 +239,9 @@
                                         <div class="modal-content">
                                             <div class="modal-header">
                                                 <h5 class="modal-title fs-6" id="modal-save-delivery-label">
-                                                    {% if delivery %}
+                                                    {% if redelivery %}
+                                                        Create redelivery
+                                                    {% elif delivery %}
                                                         Save delivery
                                                     {% else %}
                                                         Create new delivery
@@ -241,7 +255,11 @@
                                             </div>
                                             <div class="modal-body fs-7">
                                                 <div class="alert alert-info" role="alert">
+                                                    {% if redelivery %}
+                                                    Click <b>Confirm</b> to create the redelivery with the listed rejected items.
+                                                    {% else %}
                                                     Click <b>Confirm</b> to save delivery and its items.
+                                                    {% endif %}
                                                 </div>
                                             </div>
                                             <div class="modal-footer">

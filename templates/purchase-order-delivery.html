@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en" data-lte-primary="sky">
-  
+
 <!--begin::Head-->
 {% include 'head.html' %}
 <!--end::Head-->
@@ -9,7 +9,7 @@
 <body class="layout-fixed sidebar-expand-lg bg-body-tertiary">
 <!--begin::App Wrapper-->
 <div class="app-wrapper">
-    
+
     <!--begin::Navbar-->
     <nav class="app-header navbar navbar-expand bg-body">
     <!--begin::Container-->
@@ -21,9 +21,9 @@
                     <a class="nav-link" data-lte-toggle="sidebar" href="#" role="button" aria-label="Toggle sidebar">
                     <i class="bi bi-list"></i>
                     </a>
-                </li>            
+                </li>
                 <li class="nav-item d-none d-md-block">
-                    <ol class="breadcrumb float-sm-end" style="margin-top: 7px;"> 
+                    <ol class="breadcrumb float-sm-end" style="margin-top: 7px;">
                         <li class="breadcrumb-item"><a href="{{ url_for('index')}}">Home</a></li>
                         <li class="breadcrumb-item"><a href="{{ url_for('purchase_orders.list_purchase_orders') }}">Purchase Orders</a></li>
                         <li class="breadcrumb-item">
@@ -40,8 +40,9 @@
             <!--end::End Navbar Links-->
             {% include('end-navbar-links.html') %}
             <!--end::End Navbar Links-->
-			
-			
+
+
+
 
         </div>
         <!--end::Container-->
@@ -49,7 +50,7 @@
     <!--end::Navbar-->
 
     {% include 'sidebar.html' %}
-    
+
 	<!--begin::App Main-->
     <main class="app-main">
         <div style="margin-top: 10px;"></div>
@@ -91,6 +92,9 @@
 														<option value="code"
                                                             {% if search_field == "code" %}selected{% endif %}>Code
 														</option>
+                                                        <option value="type"
+                                                            {% if search_field == "type" %}selected{% endif %}>Type
+														</option>
                                                         <option value="delivery_date"
                                                             {% if search_field == "delivery_date" %}selected{% endif %}>Delivery Date
 														</option>
@@ -131,7 +135,7 @@
                                     </div>
                                     <div class="col-12 col-md-4">
                                         <div class="d-flex flex-wrap justify-content-md-end gap-2">
-                                            <a href="{{ url_for('purchase_order_delivery_form.new_delivery', purchase_order_id=purchase_order.id) }}" 
+                                            <a href="{{ url_for('purchase_order_delivery_form.new_delivery', purchase_order_id=purchase_order.id) }}"
                                                 class="btn btn-sm btn-primary"
                                                 title="Create new Delivery"
                                             >
@@ -167,6 +171,7 @@
                                         <thead>
                                             <tr>
                                                 {{ sort_header("Code", "code", sort_by, sort_direction) }}
+                                                {{ sort_header("Type", "type", sort_by, sort_direction) }}
                                                 {{ sort_header("Delivery Date", "delivery_date", sort_by, sort_direction) }}
                                                 {{ sort_header("Status", "status", sort_by, sort_direction) }}
                                                 {{ sort_header("Quantity", "total_quantity", sort_by, sort_direction) }}
@@ -177,9 +182,9 @@
                                                 {{ sort_header("Created At", "created_at", sort_by, sort_direction) }}
                                                 {{ sort_header("Updated At", "updated_at", sort_by, sort_direction) }}
                                                 {{ sort_header("Redelivery Code", "redelivery_code", sort_by, sort_direction) }}
-												{{ sort_header("Voided By", "voided_by_worker_name", sort_by, sort_direction) }}
+													{{ sort_header("Voided By", "voided_by_worker_name", sort_by, sort_direction) }}
                                                 {{ sort_header("Voided At", "voided_at", sort_by, sort_direction) }}
-												{{ sort_header("Void Reason", "void_reason", sort_by, sort_direction) }}
+													{{ sort_header("Void Reason", "void_reason", sort_by, sort_direction) }}
                                                 <th class="text-end" scope="col">Actions</th>
                                             </tr>
                                         </thead>
@@ -189,14 +194,15 @@
                                             <tr>
                                                 <td class="text-primary" style="font-weight:500;">
                                                     <a href="{{ url_for('purchase_order_delivery_form.initialize_form', delivery_id=delivery.id) }}"
-                                                        aria-label="View delivery items for {{ delivery.code }}" 
+                                                        aria-label="View delivery items for {{ delivery.code }}"
                                                         title="View delivery items"
                                                     >
                                                     {{ delivery.code }}
                                                     </a>
                                                 </td>
-												<td>{{ delivery.delivery_date }}</td>
-												<td>
+                                                <td>{{ delivery.type }}</td>
+													<td>{{ delivery.delivery_date }}</td>
+													<td>
                                                     {% if delivery.status == 'Completed' %}
                                                         <span class="badge green">Completed</span>
                                                     {% elif delivery.status == 'Needs rework' %}
@@ -211,9 +217,9 @@
                                                 <td>{% set rejected_qty = rejected_qty_by_del_id.get(delivery.id, 0) %}
                                                     {% if rejected_qty > 0 %}
                                                         {% if delivery.redelivery_id is none %}
-                                                            <span style="color: green;">{{ "{:,}".format(rejected_qty) }}</span>
-                                                        {% else %}
                                                             <span style="color: red;">{{ "{:,}".format(rejected_qty) }}</span>
+                                                        {% else %}
+                                                            <span style="color: green;">{{ "{:,}".format(rejected_qty) }}</span>
                                                         {% endif %}
                                                     {% else %}
                                                         {{ "{:,}".format(rejected_qty) }}
@@ -226,49 +232,66 @@
                                                 <td>{{ delivery.updated_at.strftime("%Y-%m-%d %I:%M %p") if delivery.updated_at }}</td>
                                                 <td>
                                                     {% if delivery.redelivery_id %}
-                                                    {{ redelivery_code_by_del_id.get(delivery.id, '') }}
+                                                    {% set redelivery_code = redelivery_code_by_del_id.get(delivery.id, '')%}
+                                                    <a href="{{ url_for('purchase_order_delivery_form.initialize_form', delivery_id=delivery.redelivery_id) }}"
+                                                        aria-label="View delivery items for {{ redelivery_code }}"
+                                                        title="View delivery items"
+                                                    >
+                                                        {{ redelivery_code }}
+                                                    </a>
                                                     {% endif %}
                                                 </td>
                                                 <td>{{ voided_name_by_del_id.get(delivery.id, '') }}</td>
                                                 <td>{{ delivery.voided_at.strftime("%Y-%m-%d %I:%M %p") if delivery.voided_at }}</td>
                                                 <td>{{ delivery.void_reason or '' }}</td>
                                                 <td class="text-end">
-                                                    {% if rejected_qty > 0 %}
-                                                    <button type="button"
+                                                    {% if rejected_qty > 0 and delivery.redelivery_id is none %}
+                                                    <a href="{{ url_for('purchase_order_delivery_form.redelivery_form', delivery_id=delivery.id) }}"
                                                             class="btn btn-sm btn-outline-primary"
-                                                            aria-label="Create delivery"
-                                                            title="Create delivery"
-                                                            
-															data-bs-toggle="modal"
-															data-bs-target="#modal-create-delivery"
-															data-delivery-url=""
-															data-delivery-id=""
-															data-delivery-code=""
+                                                            aria-label="Redeliver {{ delivery.code }}"
+                                                            title="Redeliver"
                                                     >
                                                         <i class="bi bi-truck" aria-hidden="true"></i>
-                                                    </button>
+                                                    </a>
                                                     {% endif %}
+                                                    
+                                                    <a href="{{ url_for('purchase_order_delivery_rejection.list_rejections', delivery_id=delivery.id) }}"
+                                                        aria-label="Manage rejections for {{ delivery.code }}"
+                                                        title="Rejections"
+                                                        class="btn btn-sm btn-outline-warning"
+                                                    ><i class="bi bi-hand-thumbs-down" aria-hidden="true"></i></a>
+                                                    
+                                                    {% if delivery.redelivery_id is not none %}
+                                                    {# Void button for redeliveries - voiding will also clear original's link and set it to 'Needs rework' #}
                                                     <button type="button"
-                                                            class="btn btn-sm btn-outline-warning"
-                                                            aria-label="Rejections"
-                                                            title="Rejections"
-                                                    >
-                                                        <i class="bi bi-hand-thumbs-down-fill" aria-hidden="true"></i>
-                                                    </button>
-                                                    <button type="button"
-                                                            class="btn btn-sm btn-outline-danger"
-                                                            aria-label="Void delivery"
-                                                            title="Void delivery"
-                                                            
-															data-bs-toggle="modal"
-															data-bs-target="#modal-void-delivery"
-															data-void-url=""
-															data-delivery-id=""
-															data-delivery-code=""
+                                                            class="btn btn-sm btn-outline-danger void-delivery-btn"
+                                                            aria-label="Void redelivery"
+                                                            title="Void redelivery (will also reset original delivery to 'Needs rework')"
+                                                            data-delivery-id="{{ delivery.id }}"
+                                                            data-delivery-code="{{ delivery.code }}"
+                                                            data-has-redelivery="false"
+                                                            data-is-redelivery="true"
+                                                            data-bs-toggle="modal"
+                                                            data-bs-target="#modal-void-delivery"
                                                     >
                                                         <i class="bi bi-slash-circle" aria-hidden="true"></i>
                                                     </button>
-                                                    
+                                                    {% else %}
+                                                    <button type="button"
+                                                            class="btn btn-sm btn-outline-danger void-delivery-btn"
+                                                            aria-label="Void delivery"
+                                                            title="Void delivery"
+                                                            data-delivery-id="{{ delivery.id }}"
+                                                            data-delivery-code="{{ delivery.code }}"
+                                                            data-has-redelivery="false"
+                                                            data-is-redelivery="false"
+                                                            data-bs-toggle="modal"
+                                                            data-bs-target="#modal-void-delivery"
+                                                    >
+                                                        <i class="bi bi-slash-circle" aria-hidden="true"></i>
+                                                    </button>
+                                                    {% endif %}
+
                                                 </td>
                                             </tr>
                                             {% endfor %}
@@ -285,7 +308,7 @@
                                 <!-- /.table-responsive -->
                             </div>
                             <!--end::Card Body-->
-                        
+
                             <!--begin::Card Footer-->
                             <div class="card-footer clearfix">
                                 <div class="float-start pt-1 fs-7 text-body-secondary">
@@ -305,8 +328,8 @@
                                                 <a class="page-link"
                                                     href="{{ url_for('purchase_order_delivery.list_delivery',
                                                         purchase_order_id=purchase_order.id,
-                                                        page=pagination.prev_num, 
-                                                        sort=sort_by, 
+                                                        page=pagination.prev_num,
+                                                        sort=sort_by,
                                                         direction=sort_direction,
                                                         search_field=search_field,
                                                         q=search_query
@@ -331,8 +354,8 @@
                                                         <a class="page-link"
                                                             href="{{ url_for('purchase_order_delivery.list_delivery',
                                                                 purchase_order_id=purchase_order.id,
-                                                                page=page_num, 
-                                                                sort=sort_by, 
+                                                                page=page_num,
+                                                                sort=sort_by,
                                                                 direction=sort_direction,
                                                                 search_field=search_field,
                                                                 q=search_query
@@ -354,7 +377,7 @@
                                                     href="{{ url_for('purchase_order_delivery.list_delivery',
                                                     purchase_order_id=purchase_order.id,
                                                     page=pagination.next_num,
-                                                    sort=sort_by, 
+                                                    sort=sort_by,
                                                     direction=sort_direction,
                                                     search_field=search_field,
                                                     q=search_query
@@ -378,8 +401,8 @@
                 <!--end::Row-->
 
                 <!--begin::Delete Modal-->
-                <div class="modal fade" id="modal-delete-delivery" 
-                    tabindex="-1" 
+                <div class="modal fade" id="modal-delete-delivery"
+                    tabindex="-1"
                     aria-labelledby="modal-delete-delivery-label" aria-hidden="true">
                     <div class="modal-dialog">
                         <div class="modal-content">
@@ -408,14 +431,14 @@
                     </div>
                 </div>
                 <!--end::Delete Modal-->
-				
+
 				<!--begin::Void Modal-->
-                <div class="modal fade" id="modal-void-delivery" 
-                    tabindex="-1" 
+                <div class="modal fade" id="modal-void-delivery"
+                    tabindex="-1"
                     aria-labelledby="modal-void-delivery-label" aria-hidden="true">
                     <div class="modal-dialog">
                         <div class="modal-content">
-                            <form id="delivery-form-del"
+                            <form id="delivery-form-void"
                                 action="#"
                                 method="post">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -429,7 +452,13 @@
                                     ></button>
                                 </div>
                                 <div class="modal-body">
-                                    <p class="mb-0 fs-7" id="modal-void-delivery-message"></p>
+                                    <div class="alert alert-warning fs-7" role="alert" id="modal-void-delivery-message">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="void_reason" class="form-label fs-7">Void Reason <span class="text-danger">*</span></label>
+                                        <textarea class="form-control fs-7" id="void_reason" name="void_reason" rows="3" required maxlength="255" placeholder=""></textarea>
+                                        <!-- <div class="form-text">Maximum 255 characters.</div> -->
+                                    </div>
                                 </div>
                                 <div class="modal-footer">
                                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>

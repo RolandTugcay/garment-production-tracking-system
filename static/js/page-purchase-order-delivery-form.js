@@ -1,6 +1,9 @@
 const tabledata = JSON.parse(document.getElementById("delivery-item-table").dataset.deliveryItems);
 var userRole = document.getElementById("delivery-item-table").dataset.userRole || "";
 const isDelivered = tabledata.some(row => "delivery_item_id" in row);
+// Redelivery mode: items are pre-filled from the source delivery's rejected
+// quantities and are not editable — no checkboxes, no editing.
+const isRedelivery = document.getElementById("delivery-item-table").dataset.redelivery === "true";
 
 //Build Tabulator
 var table = new Tabulator("#delivery-item-table", {
@@ -28,7 +31,7 @@ var table = new Tabulator("#delivery-item-table", {
             hozAlign: "center",
             headerSort: false,
             titleFormatter: function (cell) {
-                if (tabledata.some(row => "delivery_item_id" in row)) {
+                if (isDelivered || isRedelivery) {
                     return "";
                 }
 
@@ -93,7 +96,7 @@ var table = new Tabulator("#delivery-item-table", {
             },
 
             formatter: function (cell) {
-                if (isDelivered) {
+                if (isDelivered || isRedelivery) {
                     const checkbox = document.createElement("input");
                     checkbox.type = "checkbox";
                     checkbox.checked = true;
@@ -126,6 +129,7 @@ var table = new Tabulator("#delivery-item-table", {
                 return checkbox;
             }
         },
+        { title: "Brand", field: "brand", editor: "label" },
         { title: "Item Code", field: "item_code", editor: "label" },
         { title: "Style Name", field: "style_name", editor: "label" },
         { title: "Color", field: "color", editor: "label" },
@@ -133,12 +137,12 @@ var table = new Tabulator("#delivery-item-table", {
         { title: "Quantity", field: "ordered_quantity", editor: "label" },
         { title: "Available", field: "quantity_available", editor: "label" },
         {
-            title: isDelivered ? "Delivered" : "Deliver",
+            title: isDelivered ? "Delivered" : (isRedelivery ? "Rejected" : "Deliver"),
             field: "deliver_quantity",
             sorter: "number",
 
             editable: function (cell) {
-                if (isDelivered) return false;
+                if (isDelivered || isRedelivery) return false;
 
                 const rowData = cell.getRow().getData();
                 const available = Number(rowData.quantity_available) || 0;
@@ -178,7 +182,7 @@ var table = new Tabulator("#delivery-item-table", {
                 const rowData = cell.getRow().getData();
                 const el = cell.getElement();
 
-                if (isDelivered) {
+                if (isDelivered || isRedelivery) {
                     el.style.opacity = "";
                     el.style.backgroundColor = "";
                     return cell.getValue() ?? "";
@@ -242,16 +246,28 @@ const hiddenField = document.getElementById("new-delivery-items");
 
 if (form && saveButton && hiddenField) {
     saveButton.addEventListener("click", function (event) {
-        // Collect selected items from the table
+        // Collect items from the table
         const rows = table.getRows();
         const deliveryItems = [];
 
         rows.forEach((row) => {
             const data = row.getData();
-            const selected = Boolean(data.selected_for_delivery);
             const deliverQty = Number(data.deliver_quantity) || 0;
             const available = Number(data.quantity_available) || 0;
 
+            if (isRedelivery) {
+                // Redelivery: the table is read-only; submit each row's fixed
+                // rejected quantity (the server re-validates it anyway).
+                if (deliverQty > 0) {
+                    deliveryItems.push({
+                        purchase_order_item_id: data.purchase_order_item_id,
+                        deliver_quantity: deliverQty,
+                    });
+                }
+                return;
+            }
+
+            const selected = Boolean(data.selected_for_delivery);
             if (selected && deliverQty > 0 && deliverQty <= available) {
                 deliveryItems.push({
                     purchase_order_item_id: data.purchase_order_item_id,
