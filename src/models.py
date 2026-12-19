@@ -998,3 +998,49 @@ class PurchaseOrderDeliveryRejections(db.Model):
 
     def __repr__(self):
         return f"<PurchaseOrderDeliveryRejections {self.id}>"
+
+
+#===================== PRODUCTION BATCH QC REJECTION JOBS =====================
+class ProductionBatchQCRejectionJobs(db.Model):
+    __tablename__ = "production_batch_qc_rejection_jobs"
+    __table_args__ = {"schema": "public"}
+
+    id = db.Column(db.Integer, Identity(always=False), primary_key=True)
+
+    rejection_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.production_batch_qc_rejections.id",
+            name="fk_qc_rejection_jobs_rejection",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    garment_job_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.garment_jobs.id",
+            name="fk_qc_rejection_jobs_garment_job",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    worker_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.workers.id",
+            name="fk_qc_rejection_jobs_worker",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+        nullable=False,
+    )
+
+    reason = db.Column(db.String(50))
+
+    def __repr__(self):
+        return f"<ProductionBatchQCRejectionJobs {self.id}>"
