@@ -136,82 +136,64 @@
                                         </div>
                                     </div>
                                     <!--begin::Inspection fields-->
-                                    <div class="inspect-grid-row-2 pt-4">
-                                        <div>
-                                            <div class="inspect-grid-row-2">
-                                                <div class="mb-3">
-                                                    <label for="inspection-stage" class="form-label fs-7">Stage</label>
-                                                    <select class="form-select fs-7" id="inspection-stage" name="stage" required {% if inspection or reinspect_mode or current_user.role != 'Manager' %}disabled{% endif %}>
-                                                        {% set qc_stage = inspection.stage if inspection else 'Internal' %}
-                                                        <option value="Internal" {% if qc_stage == 'Internal' %}selected{% endif %}>Internal</option>
-                                                        {% if current_user.role == 'Manager' %}
-                                                        <option value="External" {% if qc_stage == 'External' %}selected{% endif %}>External</option>
-                                                        {% endif %}
-                                                    </select>
-                                                </div>
-                                                <div class="mb-3">
-                                                    <label for="inspection-type" class="form-label fs-7">Type</label>
-                                                    <input type="text"
-                                                        class="form-control fs-7"
-                                                        id="inspection-type"
-                                                        name="inspection_type"
-                                                        value="{{ 'Reinspection' if reinspect_mode else inspection.type or 'Initial'}}"
-                                                        disabled=""
-                                                    >
-                                                </div>
-                                            </div>
-                                            <div class="inspect-grid-row-2">
-                                                <div class="mb-3">
-                                                    <label for="purchase-order-item-id" class="form-label fs-7">Color — Size</label>
-                                                    <select class="form-select fs-7"
-                                                        id="purchase-order-item-id"
-                                                        name="purchase_order_item_id"
-                                                        required
-                                                        {% if inspection or reinspect_mode %}disabled{% endif %}>
-                                                        <option value="">-- No selected --</option>
-                                                        {% for item in po_items %}
-                                                            <option value="{{ item.id }}"
-                                                                data-item-color="{{ item.color }}"
-                                                                data-item-size="{{ item.size }}"
-                                                                data-item-quantity="{{ item.quantity }}"
-                                                                data-item-rem-qty="{{ item.rem_qty}}"
-                                                                {% if item.rem_qty == 0 and not reinspect_mode %}class="strikethrough" disabled{%endif%}
-                                                                {% if (inspection and inspection.purchase_order_item_id == item.id) or (reinspect_mode and reinspection.po_item_id == item.id) %}selected{% endif %}
-                                                            >
-                                                                {{ item.color }} — {{ item.size }} ({{ item.rem_qty }}/{{ item.po_item_qty }})
-                                                            </option>
-                                                        {% endfor %}
-                                                    </select>
-                                                </div>
-                                                <div class="mb-3">
-                                                    <label for="inspection-quantity" class="form-label fs-7">Quantity</label>
-                                                    <input type="number"
-                                                        class="form-control fs-7"
-                                                        id="inspection-quantity"
-                                                        name="quantity"
-                                                        min="1"
-                                                        step="1"
-                                                        required
-                                                        {% if inspection or reinspect_mode %}readonly disabled{% endif %}
-                                                        {% if reinspect_mode %}max="{{ reinspection.rejected_qty }}" data-item-rem-qty="{{ reinspection.rejected_qty }}"{% endif %}
-                                                        value="{{ reinspection.rejected_qty if reinspect_mode else (inspection.quantity if inspection else '') }}"
-                                                    >
-                                                </div>
-                                            </div>
+                                    <div class="inspect-grid-row-4-v2 pt-4">
+                                        <div class="mb-3">
+                                            <label for="inspection-type" class="form-label fs-7">Type</label>
+                                            <input type="text"
+                                                class="form-control fs-7"
+                                                id="inspection-type"
+                                                name="inspection_type"
+                                                value="{{ 'Reinspection' if reinspect_mode else inspection.type or 'Initial'}}"
+                                                disabled=""
+                                            >
                                         </div>
-                                        <div>
-                                            <div class="mb-3">
-                                                <label for="inspection-notes" class="form-label fs-7">
-                                                    Notes
-                                                </label>
-                                                <textarea class="form-control fs-7"
-                                                        id="inspection-notes"
-                                                        name="notes"
-                                                        maxlength="255"
-                                                        {% if inspection %}disabled{% endif %}
-                                                        style="height: 7.5rem"
-                                                >{{ inspection.notes if inspection and inspection.notes else '' }}</textarea>
-                                            </div>
+                                        <div class="mb-3">
+                                            <label for="purchase-order-item-id" class="form-label fs-7">Color — Size</label>
+                                            <select class="form-select fs-7"
+                                                id="purchase-order-item-id"
+                                                name="purchase_order_item_id"
+                                                required
+                                                {% if inspection or reinspect_mode %}disabled{% endif %}>
+                                                <option value="">-- No selected --</option>
+                                                {% for item in po_items %}
+                                                    <option value="{{ item.id }}"
+                                                        data-item-color="{{ item.color }}"
+                                                        data-item-size="{{ item.size }}"
+                                                        data-item-quantity="{{ item.quantity }}"
+                                                        data-item-rem-qty="{{ item.rem_qty}}"
+                                                        {% if item.rem_qty == 0 and not reinspect_mode %}class="strikethrough" disabled{%endif%}
+                                                        {% if (inspection and inspection.purchase_order_item_id == item.id) or (reinspect_mode and reinspection.po_item_id == item.id) %}selected{% endif %}
+                                                    >
+                                                        {{ item.color }} — {{ item.size }} ({{ item.rem_qty }}/{{ item.po_item_qty }})
+                                                    </option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="inspection-quantity" class="form-label fs-7">Quantity</label>
+                                            <input type="number"
+                                                class="form-control fs-7"
+                                                id="inspection-quantity"
+                                                name="quantity"
+                                                min="1"
+                                                step="1"
+                                                required
+                                                {% if inspection or reinspect_mode %}readonly disabled{% endif %}
+                                                {% if reinspect_mode %}max="{{ reinspection.rejected_qty }}" data-item-rem-qty="{{ reinspection.rejected_qty }}"{% endif %}
+                                                value="{{ reinspection.rejected_qty if reinspect_mode else (inspection.quantity if inspection else '') }}"
+                                            >
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="inspection-notes" class="form-label fs-7">
+                                                Notes
+                                            </label>
+                                            <textarea class="form-control fs-7"
+                                                    id="inspection-notes"
+                                                    name="notes"
+                                                    maxlength="255"
+                                                    {% if inspection %}disabled{% endif %}
+                                                    style="height: 2.25rem; min-height: 2.25rem;"
+                                            >{{ inspection.notes if inspection and inspection.notes else '' }}</textarea>
                                         </div>
                                     </div>
                                     <!--end::Inspection fields-->
@@ -245,7 +227,7 @@
                                                 {% set rejection = row.rejection if row and row.rejection else none %}
                                                 <tr data-row-saved="{{ 'true' if rejection else 'false' }}">
                                                     <td style="width: 100px;">
-                                                        <input type="text" class="form-control fs-7" name="rejection_code" value="{{ rejection.code if rejection else '' }}" readonly>
+                                                        <input type="text" class="form-control fs-7" name="rejection_code" value="{{ rejection.code if rejection else '' }}" disabled readonly>
                                                     </td>
                                                     <td style="width: 300px;">
                                                         <input type="hidden" name="rejection_id" value="{{ rejection.id if rejection else '' }}">
@@ -276,7 +258,12 @@
                                                         <input type="number" class="form-control fs-7" name="rejection_quantity" min="1" step="1" value="{{ rejection.quantity if rejection else '' }}" {% if not rejection %}disabled{% endif %}>
                                                     </td>
                                                     <td style="width: 200px;">
-                                                        <input type="text" class="form-control fs-7" name="rejection_notes" maxlength="255" value="{{ rejection.notes if rejection and rejection.notes else '' }}" {% if not rejection %}disabled{% endif %}>
+                                                        <textarea class="form-control fs-7"
+                                                        name="rejection_notes"
+                                                        style="height: 2.25rem; min-height: 2.25rem;"
+                                                        maxlength="255"
+                                                        {% if not rejection %}disabled{% endif %}
+                                                        >{{ rejection.notes if rejection and rejection.notes else '' }}</textarea>
                                                     </td>
                                                     <td style="width: 150px;">
                                                         <input type="text" class="form-control fs-7" name="rejection_voided_by" value="{% if row and row.voided_by_first_name %}{{ row.voided_by_first_name }} {{ row.voided_by_last_name }}{% elif row and row.voided_username %}{{ row.voided_username }}{% endif %}" disabled readonly>
@@ -286,7 +273,12 @@
                                                         <input type="hidden" name="rejection_void_request_by_user_id" value="{{ rejection.void_request_by_user_id if rejection else '' }}">
                                                     </td>
                                                     <td style="width: 200px;">
-                                                        <input type="text" class="form-control fs-7" name="rejection_void_reason" value="{{ rejection.void_reason or '' }}" disabled readonly>
+                                                        <textarea class="form-control fs-7" 
+                                                        name="rejection_void_reason" 
+                                                        style="height: 2.25rem; min-height: 2.25rem;"
+                                                        disabled 
+                                                        readonly
+                                                        >{{ rejection.void_reason or '' }}</textarea>
                                                     </td>
                                                     <td class="text-end">
                                                         <div style="display: inline-flex; align-items: center; gap: 0.1rem; flex-wrap: nowrap;">

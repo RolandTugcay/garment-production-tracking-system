@@ -321,13 +321,13 @@ var table = new Tabulator("#table-inspection", {
             headerFilter: "input",
             clearable: true,
         },
-        {title:"Stage", field:"stage", editor:"label",
-          headerFilter: "list",
-          headerFilterParams: {
-            values: ["Internal", "External"],
-            clearable: true,
-          },
-        },
+        // {title:"Stage", field:"stage", editor:"label",
+        //   headerFilter: "list",
+        //   headerFilterParams: {
+        //     values: ["Internal", "External"],
+        //     clearable: true,
+        //   },
+        // },
         {title:"Type", field:"type", editor:"label",
           formatter: function(cell, formatterParams, onRendered) {
             var value = cell.getValue();

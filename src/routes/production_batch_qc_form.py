@@ -86,8 +86,7 @@ def load_po_items_for_batch(batch):
             (models.ProductionBatchQC.purchase_order_item_id
             == models.PurchaseOrderItem.id)
             & (models.ProductionBatchQC.voided_at.is_(None))
-            & (models.ProductionBatchQC.type == "Initial")
-            & (models.ProductionBatchQC.stage == "Internal"),
+            & (models.ProductionBatchQC.type == "Initial"),
         )
         .where(
             models.PurchaseOrderItem.purchase_order_id == batch.purchase_order_id,
@@ -409,14 +408,9 @@ def save_new_inspection(production_batch_id):
     )
 
     # --- Inspection field validation ---
-    raw_stage = (request.form.get("stage") or "").strip()
     raw_po_item_id = (request.form.get("purchase_order_item_id") or "").strip()
     raw_quantity = (request.form.get("quantity") or "").strip()
     notes = (request.form.get("notes") or "").strip() or None
-
-    if raw_stage not in ("Internal", "External"):
-        flash("A valid stage is required.", "danger")
-        return redirect(list_url)
 
     try:
         purchase_order_item_id = int(raw_po_item_id)
@@ -461,7 +455,6 @@ def save_new_inspection(production_batch_id):
         production_batch_id=batch.id,
         inspected_by_user_id=current_user.id,
         purchase_order_item_id=purchase_order_item_id,
-        stage=raw_stage,
         type="Initial",
         quantity=quantity,
         notes=notes,
@@ -546,6 +539,35 @@ def redirect_for_batch(batch):
         "production_batch_qc.list_production_batch_qc",
         production_batch_id=batch.id,
     )
+
+
+def clear_parent_reinspection_link(inspection):
+    """When a re-inspection is voided, clear the parent's reinspection_qc_id
+    so the parent's open rejections can be re-inspected again. Updates the
+    parent and writes its audit log; returns the parent (or None if the
+    voided inspection is not a re-inspection)."""
+    parent = db.session.scalar(
+        db.select(models.ProductionBatchQC).where(
+            models.ProductionBatchQC.reinspection_qc_id == inspection.id
+        )
+    )
+    if parent is None:
+        return None
+
+    parent_old_values = snapshot_record(parent)
+    parent.reinspection_qc_id = None
+    write_audit_log(
+        db=db,
+        record=parent,
+        action="UPDATE",
+        old_values=parent_old_values,
+        new_values=snapshot_record(parent),
+        change_summary=(
+            f"Reinspection {inspection.code} of inspection {parent.code} voided;"
+            f" inspection {parent.code} can be re-inspected again"
+        ),
+    )
+    return parent
 
 
 #=========================== REINSPECTION (FORM) ===========================
@@ -645,12 +667,7 @@ def save_reinspection(inspection_id):
         return redirect(list_url)
 
     # --- Inspection field validation ---
-    raw_stage = (request.form.get("stage") or "").strip()
     notes = (request.form.get("notes") or "").strip() or None
-
-    if raw_stage not in ("Internal", "External"):
-        flash("A valid stage is required.", "danger")
-        return redirect(list_url)
 
     if notes and len(notes) > 255:
         flash("Notes cannot exceed 255 characters.", "danger")
@@ -684,7 +701,6 @@ def save_reinspection(inspection_id):
         production_batch_id=batch.id,
         inspected_by_user_id=current_user.id,
         purchase_order_item_id=purchase_order_item_id,
-        stage=raw_stage,
         type="Reinspection",
         quantity=quantity,
         notes=notes,
@@ -880,8 +896,9 @@ def request_void_rejection(inspection_id, rejection_id):
 )
 @login_required
 def void_rejection(inspection_id, rejection_id):
-    """Role "Manager": approve a pending void request — mark a persisted
-    rejection as voided with the reason from the modal."""
+    """Role "Manager": approve a pending void request, or void a rejection on
+    their own inspection directly — in both cases mark the rejection as
+    voided with the reason from the modal."""
     inspection = db.session.get(models.ProductionBatchQC, inspection_id)
     if inspection is None:
         abort(404)
@@ -915,7 +932,15 @@ def void_rejection(inspection_id, rejection_id):
             )
         )
 
-    if current_user.role != "Manager" and rejection.void_request_by_user_id is None:
+    # A void request must be pending — except for a Manager voiding a
+    # rejection on their own inspection directly (the front end POSTs there
+    # without a prior request).
+    manager_own_direct_void = (
+        current_user.role == "Manager"
+        and rejection.void_request_by_user_id is None
+        and inspection.inspected_by_user_id == current_user.id
+    )
+    if rejection.void_request_by_user_id is None and not manager_own_direct_void:
         flash("No void request is pending for this rejection.", "danger")
         return redirect(
             url_for(
@@ -1139,6 +1164,10 @@ def request_void_inspection(inspection_id):
                 change_summary=f"Inspection {inspection.code} voided by manager on batch {batch.code}",
             )
 
+            # If this voided inspection is itself a re-inspection, clear the
+            # parent's link so the parent can be re-inspected again.
+            clear_parent_reinspection_link(inspection)
+
             # Cascade: void every rejection on this inspection that is not already voided.
             open_rejections = db.session.scalars(
                 db.select(models.ProductionBatchQCRejections).where(
@@ -1203,8 +1232,9 @@ def request_void_inspection(inspection_id):
 @production_batch_qc_form_bp.post("/inspections/<int:inspection_id>/void")
 @login_required
 def void_inspection(inspection_id):
-    """Role "Manager": approve a pending void request — mark the inspection,
-    and all of its non-voided rejections, as voided."""
+    """Role "Manager": approve a pending void request, or void their own
+    inspection directly — in both cases mark the inspection, and all of its
+    non-voided rejections, as voided."""
     inspection = db.session.get(models.ProductionBatchQC, inspection_id)
     if inspection is None:
         abort(404)
@@ -1228,7 +1258,14 @@ def void_inspection(inspection_id):
         flash("Only a manager can approve a void request.", "danger")
         return redirect(list_url)
 
-    if inspection.void_request_by_user_id is None:
+    # A void request must be pending — except for a Manager voiding their own
+    # inspection directly (the front end POSTs there without a prior request).
+    manager_own_direct_void = (
+        current_user.role == "Manager"
+        and inspection.void_request_by_user_id is None
+        and inspection.inspected_by_user_id == current_user.id
+    )
+    if inspection.void_request_by_user_id is None and not manager_own_direct_void:
         flash("No void request is pending for this inspection.", "danger")
         return redirect(list_url)
 
@@ -1253,6 +1290,10 @@ def void_inspection(inspection_id):
             new_values=snapshot_record(inspection),
             change_summary=f"Inspection {inspection.code} voided on batch {batch.code}",
         )
+
+        # If this voided inspection is itself a re-inspection, clear the
+        # parent's link so the parent can be re-inspected again.
+        clear_parent_reinspection_link(inspection)
 
         # Cascade: void every rejection on this inspection that is not already voided.
         open_rejections = db.session.scalars(

@@ -191,33 +191,33 @@
                                 <div class="batch-actions">
                                     <button type="button"
                                         class="btn btn-outline-secondary mb-2"
-                                        aria-label="View details for {{ batch.code }}"
+                                        aria-label="View item summary for {{ batch.code }}"
                                         data-bs-toggle="modal"
                                         data-bs-target="#modal-production-batch-details"
                                         data-batch-id="{{ batch.id }}"
                                         data-batch-code="{{ batch.code }}"
                                         data-batch-details-url="{{ url_for('production_batch.production_batch_details', batch_id=batch.id) }}"
-                                    ><i class="bi bi-list"></i> Details</button>
+                                    ><i class="bi bi-list"></i> Summary</button>
                                     {% if batch.status == 'Planned' %}
                                         <button type="button"
                                             class="btn btn-outline-secondary mb-2"
                                             disabled
                                         ><i class="bi bi-search"></i> Inspections
                                         </button>   
-                                        <button type="button"
+                                        <!-- <button type="button"
                                             class="btn btn-outline-secondary mb-2"
                                             disabled
                                         ><i class="bi bi-truck"></i> Deliveries
-                                        </button>
+                                        </button> -->
                                         {% else %}
                                         <a href="{{ url_for('production_batch_qc.list_production_batch_qc', production_batch_id=batch.id) }}"
                                             class="btn btn-outline-secondary mb-2 fs-7"
                                             aria-label="Manger Inspections for {{ batch.code }}"
                                         ><i class="bi bi-search"></i> Inspections</a>
-                                        <a href=""
+                                        <!-- <a href=""
                                             class="btn btn-outline-secondary mb-2 fs-7"
                                             aria-label="Manage Deliveries for {{ batch.code }}"
-                                        ><i class="bi bi-truck"></i> Deliveries</a>
+                                        ><i class="bi bi-truck"></i> Deliveries</a> -->
                                     {% endif %}
                                 </div>
                             </div>
@@ -336,11 +336,11 @@
                         aria-labelledby="modal-production-batch-details-label" 
                         style="display: none;" 
                         aria-hidden="true">
-                        <div class="modal-dialog modal-lg">
+                        <div class="modal-dialog modal-xl">
                             <div class="modal-content">
                                 <div class="modal-header">
                                     <h5 class="modal-title fs-6" id="modal-production-batch-details-label">
-                                        Batch details<span id="modal-production-batch-details-code"></span>
+                                        Batch Summary<span id="modal-production-batch-details-code"></span>
                                     </h5>
                                     <button type="button"
                                             class="btn-close"
@@ -361,15 +361,26 @@
                                             name="production_batch_items">
                                             <thead class="fs-7">
                                                 <tr>
+                                                    <th scope="col" colspan="3"></th>
+                                                    <th scope="col" class="text-center" colspan="5">Inspection</th>
+                                                    <th scope="col" class="text-center" colspan="5">Delivery</th>
+                                                    <th scope="col"></th>
+                                                </tr>
+                                                <tr>
                                                     <th scope="col">Color</th>
                                                     <th scope="col">Size</th>
                                                     <th scope="col" class="text-center">Quantity</th>
                                                     <th scope="col" class="text-center">Inspected</th>
                                                     <th scope="col" class="text-center">Passed</th>
                                                     <th scope="col" class="text-center">Rejected</th>
-                                                    <th scope="col">Unit Price</th>
                                                     <th scope="col">Progress</th>
                                                     <th scope="col" class="text-center">%</th>
+                                                    <th scope="col" class="text-center">Delivered</th>
+                                                    <th scope="col" class="text-center">Passed</th>
+                                                    <th scope="col" class="text-center">Rejected</th>
+                                                    <th scope="col">Progress</th>
+                                                    <th scope="col" class="text-center">%</th>
+                                                    <th scope="col">Unit Price</th>
                                                 </tr>
                                             </thead>
                                             <tbody class="fs-7" id="production-batch-details-body">

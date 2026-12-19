@@ -221,13 +221,22 @@ document.addEventListener("DOMContentLoaded", () => {
                         <td class="text-center">${escapeHtml(String(item.inspected))}</td>
                         <td class="text-center">${escapeHtml(String(item.passed))}</td>
                         <td class="text-center">${escapeHtml(String(item.rejected))}</td>
-                        <td>₱${escapeHtml(item.unit_price)}</td>
                         <td>
                             <div class="progress progress-xs progress-striped active">
                               <div class="progress-bar text-bg-success" style="width: ${escapeHtml(String(item.progress_pct))}%"></div>
                             </div>
                         </td>
                         <td class="text-center"><span class="badge green">${escapeHtml(String(item.progress_pct))}%</span></td>
+                        <td class="text-center"></td>
+                        <td class="text-center"></td>
+                        <td class="text-center"></td>
+                        <td>
+                            <div class="progress progress-xs progress-striped active">
+                              <div class="progress-bar text-bg-success" style="width: 0%"></div>
+                            </div>
+                        </td>
+                        <td class="text-center"><span class="badge green">0%</span></td>
+                        <td>₱${escapeHtml(item.unit_price)}</td>
                     </tr>
                 `).join("");
 
@@ -240,7 +249,14 @@ document.addEventListener("DOMContentLoaded", () => {
                         <td class="text-center">${escapeHtml(String(totals.inspected ?? 0))}</td>
                         <td class="text-center">${escapeHtml(String(totals.passed ?? 0))}</td>
                         <td class="text-center">${escapeHtml(String(totals.rejected ?? 0))}</td>
-                        <td colspan="3"></td>
+                        <td></td>
+                        <td></td>
+                        <td class="text-center"></td>
+                        <td class="text-center"></td>
+                        <td class="text-center"></td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
                     </tr>`
             } catch (error) {
                 detailsTableBody.innerHTML =

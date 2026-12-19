@@ -208,7 +208,7 @@
                 // Voided By / Voided At / Void Reason stay disabled at all times —
                 // they are never manually entered.
                 row.querySelectorAll(
-                    "select, input:not([name='rejection_id']):not([name='rejection_voided_by']):not([name='rejection_voided_at']):not([name='rejection_void_reason'])",
+                    "select, input:not([name='rejection_id']):not([name='rejection_code']):not([name='rejection_voided_by']):not([name='rejection_voided_at']):not([name='rejection_void_reason'])",
                 ).forEach((field) => {
                     field.disabled = saved;
                 });
@@ -496,14 +496,13 @@
     //=== ADD REJECTION BUTTON GATING & REJECTION QTY MAX ===
     (function () {
         const poItemSelect = document.getElementById("purchase-order-item-id");
-        const stageSelect = document.getElementById("inspection-stage");
         const quantityInput = document.getElementById("inspection-quantity");
         const addRejectionButton = document.getElementById("btn-add-rejection");
         const rejectionsTable = document.getElementById("rejections-table");
         const rejectionsBody = document.getElementById("rejections-table-body");
         const inspectionIdInput = document.getElementById("inspection-id");
 
-        if (!poItemSelect || !stageSelect || !quantityInput || !addRejectionButton || !rejectionsBody) {
+        if (!poItemSelect || !quantityInput || !addRejectionButton || !rejectionsBody) {
             return;
         }
 
@@ -513,12 +512,11 @@
 
         // Single source of truth for the add button: enabled only when
         // (1) the inspection is not yet saved (saved inspections are read-only),
-        // (2) the inspection inputs (PO item, stage, quantity) are filled,
+        // (2) the inspection inputs (PO item, quantity) are filled,
         // (3) the last rejection row is saved, and
         // (4) the row count is below the inspection quantity.
         function updateAddButtonState() {
             const poSelected = poItemSelect.selectedOptions[0] && poItemSelect.selectedOptions[0].value !== "";
-            const stageSelected = stageSelect.selectedOptions[0] && stageSelect.selectedOptions[0].value !== "";
             const qtyEntered = quantityInput.value.trim() !== "";
 
             const rows = getRows();
@@ -530,7 +528,7 @@
                 inspectionQty === null || rows.length < inspectionQty;
 
             addRejectionButton.disabled = inspectionSaved || !(
-                poSelected && stageSelected && qtyEntered &&
+                poSelected && qtyEntered &&
                 lastRowSaved && belowQuantityLimit
             );
 
@@ -540,7 +538,7 @@
                 // Saved inspection: rejections are not editable (void only) —
                 // keep every rejection field locked and leave the button hidden.
                 addRejectionButton.hidden = true;
-                rejectionsBody.querySelectorAll("tr input, tr select").forEach((field) => {
+                rejectionsBody.querySelectorAll("tr input, tr select, tr textarea").forEach((field) => {
                     if (field.name === "rejection_code" ||
                         field.name === "rejection_worker_id" ||
                         field.name === "rejection_garment_job_id" ||
@@ -552,11 +550,11 @@
                 return;
             }
 
-            if (poSelected && stageSelected && qtyEntered) {
+            if (poSelected && qtyEntered) {
                 // Make rejections-table inputs editable — enable worker, job, quantity,
                 // and notes fields on unsaved rows only (saved rows stay locked by
                 // refreshRejections).
-                rejectionsBody.querySelectorAll("tr[data-row-saved='false'] input, tr[data-row-saved='false'] select").forEach((field) => {
+                rejectionsBody.querySelectorAll("tr[data-row-saved='false'] input, tr[data-row-saved='false'] select, tr[data-row-saved='false'] textarea").forEach((field) => {
                     if (field.name === "rejection_worker_id" ||
                         field.name === "rejection_garment_job_id" ||
                         field.name === "rejection_quantity" ||
@@ -567,7 +565,7 @@
             } else {
                 // Make rejections-table inputs not editable — disable the same fields
                 // on every row.
-                rejectionsBody.querySelectorAll("tr input, tr select").forEach((field) => {
+                rejectionsBody.querySelectorAll("tr input, tr select, tr textarea").forEach((field) => {
                     if (field.name === "rejection_code" ||
                         field.name === "rejection_worker_id" ||
                         field.name === "rejection_garment_job_id" ||
@@ -597,10 +595,6 @@
 
         // Event listeners for gating
         poItemSelect.addEventListener("change", () => {
-            updateAddButtonState();
-            refreshRejectionQuantityMaxes();
-        });
-        stageSelect.addEventListener("change", () => {
             updateAddButtonState();
             refreshRejectionQuantityMaxes();
         });
