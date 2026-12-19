@@ -267,8 +267,24 @@ th.sort-desc .bi-chevron-down {
       border: 1px solid var(--border);
     }
 
+.form-container-fill{
+    max-width: 100%;
+    margin: 0 auto;
+    background: var(--surface);
+    padding: 1.5rem;
+    border-radius: 10px;
+    box-shadow: 0 4px 6px -1px var(--border);
+    border: 1px solid var(--border);
+}
+
 .form-body{
     max-width: 1200px;
+    margin: 0 auto;
+    background: var(--surface);
+}
+
+.form-body-fill{
+    max-width: 100%;
     margin: 0 auto;
     background: var(--surface);
 }
@@ -561,7 +577,7 @@ th.sort-desc .bi-chevron-down {
 
 .batch-actions {
     display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-columns: 1fr 1fr;
     flex-direction: column;
     gap: 7px;
     padding-top: 0.5rem;
@@ -678,6 +694,13 @@ th.sort-desc .bi-chevron-down {
 .inspect-grid-row-4 {
     display: grid;
     grid-template-columns: 1fr 1fr 1fr 1fr;
+    gap: 1rem;
+    margin-bottom: 0.1rem;
+}
+
+.inspect-grid-row-4-v2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 0.5fr 2fr;
     gap: 1rem;
     margin-bottom: 0.1rem;
 }
