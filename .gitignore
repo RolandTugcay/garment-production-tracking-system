@@ -24,3 +24,6 @@ output/
 
 #Project Context
 PROJECT_CONTEXT.md
+
+#migrations
+migrations/
