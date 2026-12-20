@@ -26,11 +26,11 @@
                     <ol class="breadcrumb float-sm-end" style="margin-top: 7px;">
                         <li class="breadcrumb-item"><a href="{{ url_for('index') }}">Home</a></li>
                         <li class="breadcrumb-item"><a href="{{ url_for('purchase_orders.list_purchase_orders') }}">Purchase Orders</a></li>
-                        <li class="breadcrumb-item">
+                        <!-- <li class="breadcrumb-item">
                             <a href="{{ url_for('purchase_order_form.initialize_form', purchase_order_id=delivery.purchase_order_id if delivery else purchase_order_id ) }}">
                             {{ delivery.po_number if delivery else po_number or '' }}
                             </a>
-                        </li>
+                        </li> -->
                         <li class="breadcrumb-item"><a href="{{ url_for('purchase_order_delivery.list_delivery', purchase_order_id=purchase_order_id) }}">Deliveries</a></li>
                         <li class="breadcrumb-item active" aria-current="page">Form</li>
                     </ol>
@@ -68,24 +68,14 @@
                             >
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 								 <input type="hidden" id="new-delivery-items" name="new_delivery_items" value="[]">
-                                <!--begin::Card Header-->
+                                <div style="margin-bottom: 1rem;">
+                                    <small class="fs-7" style="color: var(--muted-alt);">PO Number:</small>
+                                    <strong class="fs-7" style="font-weight: 700;">{{ delivery.po_number if delivery else po_number or '' }}</strong>
+                                </div>
+                                 <!--begin::Card Header-->
                                 <div class="form-header">
                                     <div>
-                                        <!-- <div>
-                                            <table>
-                                                <tr>
-                                                    <td>
-                                                        <span class="fs-7" style="color: var(--muted-alt);">PO Number:</span>
-                                                    </td>
-                                                    <td>
-                                                        <span class="fs-7" style="font-weight: 700;">{{ delivery.po_number if delivery else po_number or '' }}</span>
-                                                    </td>
-                                                </tr>
-                                            </table>
-                                        </div> -->
-                                        <div class="pt-2">
-                                            <h1>{{ 'Redelivery — ' + redelivery.source_code if redelivery else ('View Delivery' if delivery else 'New Delivery') }}</h1>
-                                        </div>
+                                        <h1>{{ 'Redelivery — ' + redelivery.source_code if redelivery else ('View Delivery' if delivery else 'New Delivery') }}</h1>
                                     </div>
                                     <div class="po-status">
                                         <span class="po-status-label">Status:</span>
