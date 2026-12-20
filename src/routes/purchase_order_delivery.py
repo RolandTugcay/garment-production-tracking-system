@@ -11,7 +11,7 @@ from flask import (
 )
 from flask_login import current_user, login_required
 from datetime import datetime
-from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy import String, cast, func, or_, select, null
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 
@@ -165,16 +165,37 @@ def void_delivery(delivery_id):
     return redirect(list_url)
 
 
-#=========================== PURCHASE ORDER DELIVERY LIST, SEARCH, SORT, PAGINATE ===========================
+#=========================== HELPER: FORMAT DELIVERY DATETIME FOR TABULATOR ===========================
+def format_delivery_datetime(delivery):
+    """Format datetime and numeric fields for Tabulator display. The DB already stores Manila time."""
+    for field in ("created_at", "updated_at", "voided_at"):
+        value = delivery.get(field)
+        delivery[field] = value.strftime("%Y-%m-%d %I:%M %p") if value else None
+    # delivery_date is a date; format as yyyy-mm-dd.
+    delivery_date = delivery.get("delivery_date")
+    delivery["delivery_date"] = (
+        delivery_date.strftime("%Y-%m-%d")
+        if hasattr(delivery_date, "strftime")
+        else delivery_date
+    )
+    # SUM() can return Decimal, which is not JSON-serializable for tojson.
+    for field in ("total_quantity", "rejected_quantity", "passed_quantity"):
+        delivery[field] = int(delivery.get(field) or 0)
+    delivery["redelivery_id"] = delivery.get("redelivery_id") or None
+    return delivery
+
+
+#=========================== PURCHASE ORDER DELIVERY LIST (TABULATOR - CLIENT-SIDE) ===========================
 @purchase_order_delivery_bp.get("/purchase_order/<int:purchase_order_id>/deliveries")
 @login_required
 def list_delivery(purchase_order_id):
+    """List deliveries for a purchase order. Data is passed to Tabulator for client-side handling."""
     # Confirm the parent purchase order exists before listing its deliveries.
     purchase_order = db.session.get(models.PurchaseOrder, purchase_order_id)
     if purchase_order is None:
         abort(404)
 
-    # Read and normalize search options from the query string.
+    # Read and normalize search options from the query string (for initial filter).
     search_query = (request.args.get("q", "", type=str) or "").strip()[:100]
     search_field = (
         request.args.get("search_field", "all_fields", type=str)
@@ -250,15 +271,28 @@ def list_delivery(purchase_order_id):
     )
 
     total_quantity = func.coalesce(delivery_quantities.c.total_quantity, 0)
-    rejected_quantity = func.coalesce(delivery_quantities.c.rejected_quantity, 0)
+    rejected_quantity_col = func.coalesce(delivery_quantities.c.rejected_quantity, 0)
     passed_quantity = func.coalesce(delivery_quantities.c.passed_quantity, 0)
 
     statement = (
         select(
-            models.PurchaseOrderDelivery,
+            models.PurchaseOrderDelivery.id.label("id"),
+            models.PurchaseOrderDelivery.code.label("code"),
+            models.PurchaseOrderDelivery.type.label("type"),
+            models.PurchaseOrderDelivery.delivery_date.label("delivery_date"),
+            models.PurchaseOrderDelivery.status.label("status"),
             total_quantity.label("total_quantity"),
-            rejected_quantity.label("rejected_quantity"),
+            rejected_quantity_col.label("rejected_quantity"),
             passed_quantity.label("passed_quantity"),
+            models.PurchaseOrderDelivery.notes.label("notes"),
+            models.PurchaseOrderDelivery.void_reason.label("void_reason"),
+            created_by_worker_name.label("created_by_worker_name"),
+            func.coalesce(models.PurchaseOrderDelivery.created_at, null()).label("created_at"),
+            func.coalesce(models.PurchaseOrderDelivery.updated_at, null()).label("updated_at"),
+            func.coalesce(redelivery.code, "").label("redelivery_code"),
+            func.coalesce(models.PurchaseOrderDelivery.redelivery_id, 0).label("redelivery_id"),
+            voided_by_worker_name.label("voided_by_worker_name"),
+            models.PurchaseOrderDelivery.voided_at.label("voided_at"),
         )
         .outerjoin(
             redelivery,
@@ -267,6 +301,22 @@ def list_delivery(purchase_order_id):
         .outerjoin(
             delivery_quantities,
             models.PurchaseOrderDelivery.id == delivery_quantities.c.delivery_id,
+        )
+        .outerjoin(
+            created_by_user,
+            models.PurchaseOrderDelivery.created_by_user_id == created_by_user.id,
+        )
+        .outerjoin(
+            created_by_worker,
+            created_by_user.worker_id == created_by_worker.id,
+        )
+        .outerjoin(
+            voided_by_user,
+            models.PurchaseOrderDelivery.voided_by_user_id == voided_by_user.id,
+        )
+        .outerjoin(
+            voided_by_worker,
+            voided_by_user.worker_id == voided_by_worker.id,
         )
         .where(
             models.PurchaseOrderDelivery.purchase_order_id == purchase_order_id
@@ -291,7 +341,7 @@ def list_delivery(purchase_order_id):
                 search_columns[search_field].ilike(search_pattern)
             )
 
-    # Map sort names to database columns.
+    # Sort by requested column (for initial sort when page loads).
     sort_columns = {
         "id": models.PurchaseOrderDelivery.id,
         "code": models.PurchaseOrderDelivery.code,
@@ -299,7 +349,7 @@ def list_delivery(purchase_order_id):
         "delivery_date": models.PurchaseOrderDelivery.delivery_date,
         "status": models.PurchaseOrderDelivery.status,
         "total_quantity": total_quantity,
-        "rejected_quantity": rejected_quantity,
+        "rejected_quantity": rejected_quantity_col,
         "passed_quantity": passed_quantity,
         "notes": models.PurchaseOrderDelivery.notes,
         "created_by_worker_name": created_by_worker_name,
@@ -311,7 +361,6 @@ def list_delivery(purchase_order_id):
         "void_reason": models.PurchaseOrderDelivery.void_reason,
     }
 
-    # Validate the requested sort field and direction.
     sort_by = request.args.get("sort", "updated_at")
     if sort_by not in sort_columns:
         sort_by = "updated_at"
@@ -320,7 +369,6 @@ def list_delivery(purchase_order_id):
     if sort_direction not in {"asc", "desc"}:
         sort_direction = "desc"
 
-    # Build and apply the sort expression.
     sort_column = sort_columns[sort_by]
     order_by = (
         sort_column.asc().nulls_last()
@@ -330,128 +378,19 @@ def list_delivery(purchase_order_id):
 
     statement = statement.order_by(order_by, models.PurchaseOrderDelivery.id.desc())
 
-    # Retrieve a paginated purchase order delivery result set.
-    pagination = db.paginate(
-        statement,
-        page=request.args.get("page", 1, type=int),
-        per_page=10,
-        max_per_page=50,
-    )
+    # Fetch ALL deliveries (no pagination) - Tabulator handles client-side pagination.
+    deliveries_raw = db.session.execute(statement).all()
 
-    # Load display names and totals for the current page, including a username fallback when no worker is linked.
-    delivery_ids = [delivery.id for delivery in pagination.items]
-    creator_name_by_del_id = {}
-    voided_name_by_del_id = {}
-    total_qty_by_del_id = {}
-    rejected_qty_by_del_id = {}
-    passed_qty_by_del_id = {}
-    redelivery_id_by_del_id = {}
-    redelivery_code_by_del_id = {}
+    # Format deliveries into a list of dicts for Tabulator.
+    deliveries = []
+    for row in deliveries_raw:
+        delivery = dict(row._mapping)
+        deliveries.append(format_delivery_datetime(delivery))
 
-    if delivery_ids:
-        display_rows = db.session.execute(
-            db.select(
-                models.PurchaseOrderDelivery.id.label("delivery_id"),
-                created_by_user.username.label("creator_username"),
-                created_by_worker.first_name.label("creator_first_name"),
-                created_by_worker.last_name.label("creator_last_name"),
-                voided_by_user.username.label("voided_username"),
-                voided_by_worker.first_name.label("voided_first_name"),
-                voided_by_worker.last_name.label("voided_last_name"),
-            )
-            .outerjoin(
-                created_by_user,
-                models.PurchaseOrderDelivery.created_by_user_id == created_by_user.id,
-            )
-            .outerjoin(
-                created_by_worker,
-                created_by_user.worker_id == created_by_worker.id,
-            )
-            .outerjoin(
-                voided_by_user,
-                models.PurchaseOrderDelivery.voided_by_user_id == voided_by_user.id,
-            )
-            .outerjoin(
-                voided_by_worker,
-                voided_by_user.worker_id == voided_by_worker.id,
-            )
-            .where(models.PurchaseOrderDelivery.id.in_(delivery_ids))
-        ).all()
-
-        for row in display_rows:
-            creator_worker_name = " ".join(
-                part for part in (row.creator_first_name, row.creator_last_name) if part
-            )
-            creator_name_by_del_id[row.delivery_id] = (
-                creator_worker_name or row.creator_username or ""
-            )
-
-            voided_worker_name = " ".join(
-                part for part in (row.voided_first_name, row.voided_last_name) if part
-            )
-            voided_name_by_del_id[row.delivery_id] = (
-                voided_worker_name or row.voided_username or ""
-            )
-
-        total_quantity_rows = db.session.execute(
-            db.select(
-                delivery_quantities.c.delivery_id,
-                delivery_quantities.c.total_quantity,
-                delivery_quantities.c.rejected_quantity,
-                delivery_quantities.c.passed_quantity,
-            ).where(
-                delivery_quantities.c.delivery_id.in_(delivery_ids)
-            )
-        ).all()
-
-        for row in total_quantity_rows:
-            total_qty_by_del_id[row.delivery_id] = int(row.total_quantity or 0)
-            rejected_qty_by_del_id[row.delivery_id] = int(row.rejected_quantity or 0)
-            passed_qty_by_del_id[row.delivery_id] = int(row.passed_quantity or 0)
-
-        # Redelivery ids and codes for each delivery on the current page.
-        # The redelivery itself is another delivery row, referenced by redelivery_id.
-        redelivered = [
-            delivery for delivery in pagination.items if delivery.redelivery_id
-        ]
-
-        if redelivered:
-            redelivery_rows = db.session.execute(
-                db.select(
-                    models.PurchaseOrderDelivery.id,
-                    models.PurchaseOrderDelivery.code,
-                ).where(
-                    models.PurchaseOrderDelivery.id.in_(
-                        [delivery.redelivery_id for delivery in redelivered]
-                    )
-                )
-            ).all()
-
-            redelivery_code_by_redelivery_id = {
-                row.id: row.code for row in redelivery_rows
-            }
-
-            for delivery in redelivered:
-                redelivery_id_by_del_id[delivery.id] = delivery.redelivery_id
-                redelivery_code_by_del_id[delivery.id] = (
-                    redelivery_code_by_redelivery_id.get(delivery.redelivery_id, "")
-                )
-
-    # Send purchase order delivery records and page controls to the template.
     return render_template(
         "purchase-order-delivery.html",
         purchase_order=purchase_order,
-        deliveries=pagination.items,
-        pagination=pagination,
+        deliveries=deliveries,
         search_query=search_query,
         search_field=search_field,
-        sort_by=sort_by,
-        sort_direction=sort_direction,
-        creator_name_by_del_id=creator_name_by_del_id,
-        voided_name_by_del_id=voided_name_by_del_id,
-        total_qty_by_del_id=total_qty_by_del_id,
-        rejected_qty_by_del_id=rejected_qty_by_del_id,
-        passed_qty_by_del_id=passed_qty_by_del_id,
-        redelivery_id_by_del_id=redelivery_id_by_del_id,
-        redelivery_code_by_del_id=redelivery_code_by_del_id,
     )
