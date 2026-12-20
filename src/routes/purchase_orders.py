@@ -23,39 +23,46 @@ from src.extensions import db
 #=========================== BLUEPRINT AND CONSTANTS ===========================
 purchase_orders_bp = Blueprint("purchase_orders", __name__)
 
+
+#=========================== HELPER: BUILD PO ROW DATA ===========================
+def _format_datetime(dt):
+    """Format datetime for display like production-batch-qc: 'YYYY-MM-DD HH:MM AM/PM'"""
+    return dt.strftime("%Y-%m-%d %I:%M %p") if dt else ""
+
+
+def _build_po_row(purchase_order, customer_name, creator_name, total_qty, inspected, progress_pct, delivered, delivered_pct):
+    """Build a single PO row dict for Tabulator JSON response."""
+
+    # Days until the due date: current date - due date (negative = still open days,
+    # zero = due today, positive = overdue days).
+    due_in_days = None
+    if purchase_order.due_date:
+        due_in_days = (date.today() - purchase_order.due_date).days
+
+    return {
+        "id": purchase_order.id,
+        "po_number": purchase_order.po_number,
+        "customer_name": customer_name or "",
+        "order_date": purchase_order.order_date.isoformat() if purchase_order.order_date else "",
+        "due_date": purchase_order.due_date.isoformat() if purchase_order.due_date else "",
+        "due_in_days": due_in_days,
+        "status": purchase_order.status,
+        "total_quantity": total_qty,
+        "inspected": inspected,
+        "inspected_pct": progress_pct,
+        "delivered": delivered,
+        "delivered_pct": delivered_pct,
+        "notes": purchase_order.notes or "",
+        "created_by_worker_name": creator_name or "",
+        "created_at": _format_datetime(purchase_order.created_at),
+        "updated_at": _format_datetime(purchase_order.updated_at),
+    }
+
+
 #=========================== PURCHASE ORDER LIST, SEARCH, SORT, PAGINATE ===========================
 @purchase_orders_bp.get("/purchase_orders")
 @login_required
 def list_purchase_orders():
-
-    # Read and normalize search options from the query string.
-    search_query = (request.args.get("q", "", type=str) or "").strip()[:100]
-    search_field = (
-        request.args.get("search_field", "all_fields", type=str)
-        or "all_fields"
-    ).strip()
-
-    customer_name = models.Customer.name
-    created_by_worker_name = func.concat(
-        models.Worker.first_name, " ", models.Worker.last_name
-    )
-
-    # Map searchable field names to their database columns.
-    search_columns = {
-        "po_number": models.PurchaseOrder.po_number,
-        "order_date": cast(models.PurchaseOrder.order_date, String),
-        "due_date": cast(models.PurchaseOrder.due_date, String),
-        "customer_name": customer_name,
-        "status": models.PurchaseOrder.status,
-        "notes": models.PurchaseOrder.notes,
-        "created_by_worker_name": created_by_worker_name,
-        "created_at": cast(models.PurchaseOrder.created_at, String),
-        "updated_at": cast(models.PurchaseOrder.updated_at, String),
-    }
-
-    # Fall back to searching all fields if the requested field is invalid.
-    if search_field != "all_fields" and search_field not in search_columns:
-        search_field = "all_fields"
 
     #========= Build the base purchase order query =========#
     po_inspected = (
@@ -136,12 +143,19 @@ def list_purchase_orders():
         ),
     ).label("delivered_pct")
 
+    # Main statement with all joins
     statement = (
         select(
             models.PurchaseOrder,
             total_quantity.label("total_quantity"),
             inspected.label("inspected"),
             progress_pct,
+            delivered.label("delivered"),
+            delivered_pct,
+            models.Customer.name.label("customer_name"),
+            models.User.username.label("creator_username"),
+            models.Worker.first_name,
+            models.Worker.last_name,
         )
         .outerjoin(
             po_item_total_qty,
@@ -167,259 +181,46 @@ def list_purchase_orders():
             models.Worker,
             models.User.worker_id == models.Worker.id,
         )
-        .limit(50)
+        .order_by(models.PurchaseOrder.updated_at.desc(), models.PurchaseOrder.id.desc())
     )
 
-    # Apply a search across all fields or one selected field.
-    if search_query:
-        search_pattern = f"%{search_query}%"
+    # Execute and build row data
+    rows = []
+    for row in db.session.execute(statement).all():
+        po = row[0]  # PurchaseOrder entity
+        total_qty = row[1] or 0
+        insp = row[2] or 0
+        prog_pct = row[3] or 0
+        deliv = row[4] or 0
+        deliv_pct = row[5] or 0
+        customer_name = row[6] or ""
+        creator_username = row[7] or ""
+        worker_first = row[8]
+        worker_last = row[9]
 
-        if search_field == "all_fields":
-            statement = statement.where(
-                or_(
-                    *(
-                        column.ilike(search_pattern)
-                        for column in search_columns.values()
-                    )
-                )
-            )
-        else:
-            statement = statement.where(
-                search_columns[search_field].ilike(search_pattern)
-            )
+        worker_name = ""
+        if worker_first or worker_last:
+            worker_name = " ".join(p for p in (worker_first, worker_last) if p)
+        elif creator_username:
+            worker_name = creator_username
 
-    # Map sort names to database columns.
-    sort_columns = {
-        "id": models.PurchaseOrder.id,
-        "po_number": models.PurchaseOrder.po_number,
-        "order_date": models.PurchaseOrder.order_date,
-        "due_date": models.PurchaseOrder.due_date,
-        "customer_name": customer_name,
-        "status": models.PurchaseOrder.status,
-        "total_quantity": total_quantity,
-        "inspected": inspected,
-        "inspected_pct": progress_pct,
-        "delivered": delivered,
-        "delivered_pct": delivered_pct,
-        "notes": models.PurchaseOrder.notes,
-        "created_by_worker_name": created_by_worker_name,
-        "created_at": models.PurchaseOrder.created_at,
-        "updated_at": models.PurchaseOrder.updated_at,
-    }
+        rows.append(_build_po_row(
+            po,
+            customer_name,
+            worker_name,
+            total_qty,
+            insp,
+            prog_pct,
+            deliv,
+            deliv_pct,
+        ))
 
-    # Validate the requested sort field and direction.
-    sort_by = request.args.get("sort", "updated_at")
-    if sort_by not in sort_columns:
-        sort_by = "id"
-
-    sort_direction = (request.args.get("direction", "desc") or "desc").lower()
-    if sort_direction not in {"asc", "desc"}:
-        sort_direction = "desc"
-
-    # Build and apply the sort expression.
-    sort_column = sort_columns[sort_by]
-    order_by = (
-        sort_column.asc().nulls_last()
-        if sort_direction == "asc"
-        else sort_column.desc().nulls_last()
-    )
-
-    statement = statement.order_by(order_by, models.PurchaseOrder.id.desc())
-
-    # Retrieve a paginated purchase order result set.
-    pagination = db.paginate(
-        statement,
-        page=request.args.get("page", 1, type=int),
-        per_page=10,
-        max_per_page=50,
-    )
-
-    # Load display names and progress for the current page, including a username fallback when no worker is linked.
-    purchase_order_ids = [purchase_order.id for purchase_order in pagination.items]
-    customer_name_by_po_id = {}
-    creator_name_by_po_id = {}
-    progress_pct_by_po_id = {}
-    total_quantity_by_po_id = {}
-    inspected_by_po_id = {}
-    delivered_pct_by_po_id = {}
-    delivered_by_po_id = {}
-
-    if purchase_order_ids:
-        display_rows = db.session.execute(
-            db.select(
-                models.PurchaseOrder.id.label("purchase_order_id"),
-                models.Customer.name.label("customer_name"),
-                models.User.username.label("creator_username"),
-                models.Worker.first_name,
-                models.Worker.last_name,
-            )
-            .outerjoin(
-                models.Customer,
-                models.PurchaseOrder.customer_id == models.Customer.id,
-            )
-            .outerjoin(
-                models.User,
-                models.PurchaseOrder.created_by_user_id == models.User.id,
-            )
-            .outerjoin(
-                models.Worker,
-                models.User.worker_id == models.Worker.id,
-            )
-            .where(models.PurchaseOrder.id.in_(purchase_order_ids))
-        ).all()
-
-        for row in display_rows:
-            customer_name_by_po_id[row.purchase_order_id] = row.customer_name or ""
-            worker_name = " ".join(
-                part for part in (row.first_name, row.last_name) if part
-            )
-            creator_name_by_po_id[row.purchase_order_id] = (
-                worker_name or row.creator_username or ""
-            )
-
-        # Fetch progress_pct for the current page's POs using the same logic as the main query
-        progress_rows = db.session.execute(
-            db.select(
-                models.PurchaseOrder.id.label("purchase_order_id"),
-                func.coalesce(
-                    func.round(
-                        cast(
-                            func.coalesce(
-                                db.select(func.sum(models.ProductionBatchQC.quantity))
-                                .join(
-                                    models.ProductionBatch,
-                                    models.ProductionBatch.id == models.ProductionBatchQC.production_batch_id,
-                                )
-                                .where(
-                                    models.ProductionBatch.purchase_order_id == models.PurchaseOrder.id,
-                                    models.ProductionBatchQC.voided_at.is_(None),
-                                    models.ProductionBatchQC.type == "Initial",
-                                    models.ProductionBatchQC.stage == "Internal",
-                                ),
-                                0,
-                            ),
-                            Numeric,
-                        )
-                        / func.coalesce(
-                            db.select(func.sum(models.PurchaseOrderItem.quantity))
-                            .where(models.PurchaseOrderItem.purchase_order_id == models.PurchaseOrder.id),
-                            1,
-                        )
-                        * 100
-                    ),
-                    0,
-                ).label("progress_pct"),
-            )
-            .where(models.PurchaseOrder.id.in_(purchase_order_ids))
-        ).all()
-
-        for row in progress_rows:
-            progress_pct_by_po_id[row.purchase_order_id] = int(row.progress_pct or 0)
-
-        # Fetch inspected quantities for the current page's POs using the same logic as the main query
-        inspected_rows = db.session.execute(
-            db.select(
-                models.ProductionBatch.purchase_order_id.label("purchase_order_id"),
-                func.coalesce(func.sum(models.ProductionBatchQC.quantity), 0).label("inspected"),
-            )
-            .join(
-                models.ProductionBatchQC,
-                models.ProductionBatch.id == models.ProductionBatchQC.production_batch_id,
-            )
-            .where(
-                models.ProductionBatch.purchase_order_id.in_(purchase_order_ids),
-                models.ProductionBatchQC.voided_at.is_(None),
-                models.ProductionBatchQC.type == "Initial",
-                models.ProductionBatchQC.stage == "Internal",
-            )
-            .group_by(models.ProductionBatch.purchase_order_id)
-        ).all()
-
-        for row in inspected_rows:
-            inspected_by_po_id[row.purchase_order_id] = int(row.inspected or 0)
-
-        if purchase_order_ids:
-            total_quantity_rows = db.session.execute(
-                db.select(
-                    po_item_total_qty.c.purchase_order_id,
-                    po_item_total_qty.c.quantity,
-                ).where(
-                    po_item_total_qty.c.purchase_order_id.in_(purchase_order_ids)
-                )
-            ).all()
-
-        for row in total_quantity_rows:
-            total_quantity_by_po_id[row.purchase_order_id] = int(row.quantity or 0)
-
-        # Fetch delivered quantities and percentages for the current page's POs using the same logic as the main query
-        delivered_rows = db.session.execute(
-            db.select(
-                models.PurchaseOrder.id.label("purchase_order_id"),
-                func.coalesce(
-                    func.sum(models.PurchaseOrderDeliveryItems.quantity), 0
-                ).label("delivered"),
-                case(
-                    (
-                        func.coalesce(po_item_total_qty.c.quantity, 0) == 0,
-                        0,
-                    ),
-                    else_=cast(
-                        func.round(
-                            cast(
-                                func.coalesce(
-                                    func.sum(models.PurchaseOrderDeliveryItems.quantity), 0
-                                ),
-                                Numeric,
-                            )
-                            / po_item_total_qty.c.quantity
-                            * 100
-                        ),
-                        Integer,
-                    ),
-                ).label("delivered_pct"),
-            )
-            .outerjoin(
-                models.PurchaseOrderDelivery,
-                (models.PurchaseOrderDelivery.purchase_order_id == models.PurchaseOrder.id)
-                & (models.PurchaseOrderDelivery.voided_at.is_(None))
-                & (models.PurchaseOrderDelivery.type == "Initial"),
-            )
-            .outerjoin(
-                models.PurchaseOrderDeliveryItems,
-                models.PurchaseOrderDelivery.id == models.PurchaseOrderDeliveryItems.purchase_order_delivery_id,
-            )
-            .outerjoin(
-                po_item_total_qty,
-                models.PurchaseOrder.id == po_item_total_qty.c.purchase_order_id,
-            )
-            .where(models.PurchaseOrder.id.in_(purchase_order_ids))
-            .group_by(
-                models.PurchaseOrder.id,
-                po_item_total_qty.c.quantity,
-            )
-        ).all()
-
-        for row in delivered_rows:
-            delivered_by_po_id[row.purchase_order_id] = int(row.delivered or 0)
-            delivered_pct_by_po_id[row.purchase_order_id] = int(row.delivered_pct or 0)
-
-    # Send purchase order records and page controls to the template.
+    # Send data to template for client-side Tabulator
     return render_template(
         "purchase-orders.html",
-        purchase_orders=pagination.items,
-        pagination=pagination,
-        search_query=search_query,
-        search_field=search_field,
-        sort_by=sort_by,
-        sort_direction=sort_direction,
-        customer_name_by_po_id=customer_name_by_po_id,
-        creator_name_by_po_id=creator_name_by_po_id,
-        progress_pct_by_po_id=progress_pct_by_po_id,
-        total_quantity_by_po_id=total_quantity_by_po_id,
-        delivered_pct_by_po_id=delivered_pct_by_po_id,
-        delivered_by_po_id=delivered_by_po_id,
-        inspected_by_po_id=inspected_by_po_id,
+        purchase_orders=rows,
     )
+
 
 #=========================== PURCHASE ORDER READ AND VALIDATE FORM ===========================
 def read_purchase_order_form(purchase_order_id):
@@ -485,6 +286,7 @@ def read_purchase_order_form(purchase_order_id):
         "customer_id": customer_id,
         "notes": notes,
     }, None
+
 
 #=========================== PURCHASE ORDER DRAFT CREATE ===========================
 @purchase_orders_bp.post("/purchase_orders")

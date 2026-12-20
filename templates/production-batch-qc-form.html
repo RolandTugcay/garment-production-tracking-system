@@ -207,10 +207,11 @@
                                             <thead>
                                                 <tr>
                                                     <th scope="col">Code</th>
-                                                    <th scope="col">Worker</th>
-                                                    <th scope="col">Job</th>
+                                                    <th scope="col">Jobs</th>
                                                     <th scope="col">Quantity</th>
                                                     <th scope="col">Notes</th>
+                                                    <th scope="col">Void Request By</th>
+                                                    <th scope="col">Requested At</th>
                                                     <th scope="col">Voided By</th>
                                                     <th scope="col">Voided At</th>
                                                     <th scope="col">Void Reason</th>
@@ -226,44 +227,39 @@
                                                 {% for row in rejection_rows %}
                                                 {% set rejection = row.rejection if row and row.rejection else none %}
                                                 <tr data-row-saved="{{ 'true' if rejection else 'false' }}">
-                                                    <td style="width: 100px;">
+                                                    <td style="width: 150px;">
                                                         <input type="text" class="form-control fs-7" name="rejection_code" value="{{ rejection.code if rejection else '' }}" disabled readonly>
                                                     </td>
-                                                    <td style="width: 300px;">
+                                                    <td style="width: 100px;">
                                                         <input type="hidden" name="rejection_id" value="{{ rejection.id if rejection else '' }}">
-                                                        <select class="form-select fs-7" name="rejection_worker_id" {% if not rejection %}disabled{% endif %}>
-                                                            <option value="">-- No worker selected --</option>
-                                                            {% for worker, worker_class_code in workers %}
-                                                                <option value="{{ worker.id }}"
-                                                                    {% if rejection and rejection.worker_id == worker.id %}selected{% endif %}
-                                                                >
-                                                                    {{ worker.code }} — {{ worker.first_name }} {{ worker.last_name }} — {{ worker_class_code }}
-                                                                </option>
-                                                            {% endfor %}
-                                                        </select>
+                                                        <input type="hidden" name="rejection_jobs_json" value="">
+                                                        <button type="button"
+                                                            class="btn btn-sm btn-outline-secondary job-toggle"
+                                                            data-jobs-toggle
+                                                            aria-expanded="false"
+                                                            style="width: 100%;"
+                                                            disabled
+                                                        ><span data-jobs-count>{{ row.jobs|length if row and row.jobs else 0 }}</span> 
+                                                        job(s) <i class="bi bi-chevron-double-right"></i>
+                                                    </button>
                                                     </td>
-                                                    <td style="width: 250px;">
-                                                        <select class="form-select fs-7" name="rejection_garment_job_id" {% if not rejection %}disabled{% endif %}>
-                                                            <option value="">-- No job selected --</option>
-                                                            {% for job in garment_jobs %}
-                                                                <option value="{{ job.id }}"
-                                                                    {% if rejection and rejection.garment_job_id == job.id %}selected{% endif %}
-                                                                >
-                                                                   {{ job.sequence_number }}. {{ job.name }}
-                                                                </option>
-                                                            {% endfor %}
-                                                        </select>
-                                                    </td>
-                                                    <td style="width: 75px;">
+                                                    <td style="width: 100px;">
                                                         <input type="number" class="form-control fs-7" name="rejection_quantity" min="1" step="1" value="{{ rejection.quantity if rejection else '' }}" {% if not rejection %}disabled{% endif %}>
                                                     </td>
-                                                    <td style="width: 200px;">
+                                                    <td style="width: 250px;">
                                                         <textarea class="form-control fs-7"
                                                         name="rejection_notes"
                                                         style="height: 2.25rem; min-height: 2.25rem;"
                                                         maxlength="255"
                                                         {% if not rejection %}disabled{% endif %}
                                                         >{{ rejection.notes if rejection and rejection.notes else '' }}</textarea>
+                                                    </td>
+                                                    <td style="width: 150px;">
+                                                        <input type="text" class="form-control fs-7" name="rejection_void_request_by" value="{% if row and row.void_request_by_first_name %}{{ row.void_request_by_first_name }} {{ row.void_request_by_last_name }}{% elif row and row.void_request_username %}{{ row.void_request_username }}{% endif %}" disabled readonly>
+                                                    </td>
+                                                    <td style="width: 150px;">
+                                                        <input type="text" class="form-control fs-7" name="rejection_void_requested_at" value="{{ rejection.void_requested_at.strftime('%Y-%m-%d %I:%M %p') if rejection and rejection.void_requested_at else '' }}" disabled readonly>
+                                                        <input type="hidden" name="rejection_void_request_by_user_id" value="{{ rejection.void_request_by_user_id if rejection else '' }}">
                                                     </td>
                                                     <td style="width: 150px;">
                                                         <input type="text" class="form-control fs-7" name="rejection_voided_by" value="{% if row and row.voided_by_first_name %}{{ row.voided_by_first_name }} {{ row.voided_by_last_name }}{% elif row and row.voided_username %}{{ row.voided_username }}{% endif %}" disabled readonly>
@@ -386,6 +382,111 @@
                                                         </div>
                                                     </td>
                                                 </tr>
+                                                <tr data-jobs-row hidden>
+                                                    <td colspan="9" style="background: var(--bs-tertiary-bg); border-top: 0;">
+                                                        <div class="p-2" data-jobs-panel>
+                                                            <div class="fs-7 fw-semibold mb-2">Job assignments</div>
+                                                            {% if rejection and row.jobs %}
+                                                            {% for jr in row.jobs %}
+                                                            {% set jjob = jr.job %}
+                                                            <div class="d-flex align-items-center gap-2 mb-2 flex-nowrap" data-job-line
+                                                                data-job-id="{{ jjob.id }}">
+                                                                <input type="hidden" name="rejection_job_id" value="{{ jjob.id }}">
+                                                                <input type="text" class="form-control fs-7" style="width: 320px;"
+                                                                    value="{{ jr.worker.code }} — {{ jr.worker.first_name }} {{ jr.worker.last_name }} — {{ jr.worker_class_code }}"
+                                                                    disabled readonly>
+                                                                <input type="text" class="form-control fs-7" style="width: 220px;"
+                                                                    value="{{ jr.garment_job.sequence_number }}. {{ jr.garment_job.name }}"
+                                                                    disabled readonly>
+                                                                <input type="text" class="form-control fs-7" style="width: 200px;"
+                                                                    value="{{ jjob.reason or '' }}" disabled readonly>
+                                                                {# Void details: read-only summary of the assignment's
+                                                                   void request / void audit trail (blank until requested). #}
+                                                                <textarea class="form-control form-control-sm fs-7"
+                                                                    style="width: 15rem; height: 2.25rem; min-height: 2.25rem;"
+                                                                    disabled
+                                                                    readonly
+                                                                    data-job-void-details>{% if jjob.void_request_by_user_id %}requested by: {% if jr.void_request_by_first_name %}{{ jr.void_request_by_first_name }} {{ jr.void_request_by_last_name }}{% else %}{{ jr.void_request_username }}{% endif %}
+ requested at: {{ jjob.void_requested_at.strftime('%Y-%m-%d %I:%M %p') if jjob.void_requested_at else '' }}
+{% endif %}{% if jjob.voided_at %} voided by: {% if jr.voided_by_first_name %}{{ jr.voided_by_first_name }} {{ jr.voided_by_last_name }}{% else %}{{ jr.voided_username }}{% endif %}
+ voided at: {{ jjob.voided_at.strftime('%Y-%m-%d %I:%M %p') }}
+ void reason: {{ jjob.void_reason or '' }}{% endif %}</textarea>
+                                                                {% set jjob_voided = jjob.voided_at %}
+                                                                {% set jjob_requested = jjob.void_request_by_user_id %}
+                                                                {# Role-based flow, mirroring the rejection void buttons:
+                                                                   Role "Manager": pending request -> approve; own inspection,
+                                                                   no pending -> direct void; other users' or re-inspected ->
+                                                                   disabled; already voided -> "Voided" badge.
+                                                                   Role "User": own inspection, no pending -> request void;
+                                                                   pending or not own/re-inspected -> disabled "Voided"/Void. #}
+                                                                {% if jjob_voided %}
+                                                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled>Voided</button>
+                                                                {% elif current_user.role == 'Manager' %}
+                                                                    {% if jjob_requested %}
+                                                                    <button type="button" class="btn btn-sm btn-outline-danger"
+                                                                        data-job-void
+                                                                        data-job-id="{{ jjob.id }}"
+                                                                        data-void-mode="approve"
+                                                                        data-void-request-reason="{{ jjob.void_request_reason or '' }}"
+                                                                        data-void-requested-by="{% if jr.void_request_by_first_name %}{{ jr.void_request_by_first_name }} {{ jr.void_request_by_last_name }}{% else %}{{ jr.void_request_username }}{% endif %}"
+                                                                        data-void-requested-at="{{ jjob.void_requested_at.strftime('%Y-%m-%d %I:%M %p') if jjob.void_requested_at else '' }}"
+                                                                    >Void</button>
+                                                                    {% elif own_inspection and not reinspected %}
+                                                                    <button type="button" class="btn btn-sm btn-outline-danger"
+                                                                        data-job-void
+                                                                        data-job-id="{{ jjob.id }}"
+                                                                        data-void-mode="manager-direct"
+                                                                        data-void-request-reason=""
+                                                                        data-void-requested-by=""
+                                                                        data-void-requested-at=""
+                                                                    >Void</button>
+                                                                    {% else %}
+                                                                    <button type="button"
+                                                                        class="btn btn-sm btn-outline-danger"
+                                                                        disabled
+                                                                        title="{% if not own_inspection %}You can only void job assignments on your own inspections{% else %}This inspection was already re-inspected{% endif %}"
+                                                                    >Void</button>
+                                                                    {% endif %}
+                                                                {% else %}
+                                                                    {% if jjob_requested %}
+                                                                    {% if jjob_voided %}
+                                                                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                                                                        disabled
+                                                                    >Voided</button>
+                                                                    {% else %}
+                                                                    <button type="button" class="btn btn-sm btn-outline-warning"
+                                                                        disabled
+                                                                    >Pending</button>
+                                                                    {% endif %}
+                                                                    {% elif not own_inspection or reinspected %}
+                                                                    <button type="button"
+                                                                        class="btn btn-sm btn-outline-danger"
+                                                                        disabled
+                                                                        title="{% if not own_inspection %}You can only request a void on your own inspections{% else %}This inspection was already re-inspected{% endif %}"
+                                                                    >Void</button>
+                                                                    {% else %}
+                                                                    <button type="button" class="btn btn-sm btn-outline-danger"
+                                                                        data-job-void
+                                                                        data-job-id="{{ jjob.id }}"
+                                                                        data-void-mode="request"
+                                                                        data-void-request-reason=""
+                                                                        data-void-requested-by=""
+                                                                        data-void-requested-at=""
+                                                                    >Void</button>
+                                                                    {% endif %}
+                                                                {% endif %}
+                                                                
+                                                            </div>
+                                                            {% endfor %}
+                                                            {% endif %}
+                                                            <button type="button"
+                                                                class="btn btn-sm btn-outline-success"
+                                                                data-jobs-add
+                                                                hidden
+                                                            >+ Add job assignment</button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
                                                 {% endfor %}
                                             </tbody>
                                         </table>
@@ -467,6 +568,10 @@
                 </div>
                 <!--end::Row-->
 
+                <!--begin::Job assignment option data (for client-side line building)-->
+                <script id="rejection-jobs-data" type="application/json">{% set jobs_data = {"workers": [], "jobs": []} %}{% for worker, worker_class_code in workers %}{% set _ = jobs_data.workers.append({"id": worker.id, "label": worker.code ~ " — " ~ worker.first_name ~ " " ~ worker.last_name ~ " — " ~ worker_class_code}) %}{% endfor %}{% for job in garment_jobs %}{% set _ = jobs_data.jobs.append({"id": job.id, "label": job.sequence_number ~ ". " ~ job.name}) %}{% endfor %}{{ jobs_data|tojson }}</script>
+                <!--end::Job assignment option data-->
+
                 <!--begin::Void Rejection Confirm-->
                 <div class="modal fade"
                     id="modal-void-rejection"
@@ -480,7 +585,9 @@
                                   method="POST"
                                   data-user-role="{{ current_user.role }}"
                                   {% if inspection %}data-void-url-base="{{ url_for('production_batch_qc_form.void_rejection', inspection_id=inspection.id, rejection_id=0) }}"
-                                  data-request-void-url-base="{{ url_for('production_batch_qc_form.request_void_rejection', inspection_id=inspection.id, rejection_id=0) }}"{% endif %}
+                                  data-request-void-url-base="{{ url_for('production_batch_qc_form.request_void_rejection', inspection_id=inspection.id, rejection_id=0) }}"
+                                  data-job-void-url-base="{{ url_for('production_batch_qc_form.void_rejection_job', inspection_id=inspection.id, job_id=0) }}"
+                                  data-job-request-void-url-base="{{ url_for('production_batch_qc_form.request_void_rejection_job', inspection_id=inspection.id, job_id=0) }}"{% endif %}
                             >
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <div class="modal-header">

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en" data-lte-primary="sky">
-  
+
 <!--begin::Head-->
 {% include 'head.html' %}
 <!--end::Head-->
@@ -9,7 +9,7 @@
 <body class="layout-fixed sidebar-expand-lg bg-body-tertiary">
 <!--begin::App Wrapper-->
 <div class="app-wrapper">
-    
+
     <!--begin::Navbar-->
     <nav class="app-header navbar navbar-expand bg-body">
     <!--begin::Container-->
@@ -21,9 +21,9 @@
                     <a class="nav-link" data-lte-toggle="sidebar" href="#" role="button" aria-label="Toggle sidebar">
                     <i class="bi bi-list"></i>
                     </a>
-                </li>            
+                </li>
                 <li class="nav-item d-none d-md-block">
-                    <ol class="breadcrumb float-sm-end" style="margin-top: 7px;"> 
+                    <ol class="breadcrumb float-sm-end" style="margin-top: 7px;">
                         <li class="breadcrumb-item"><a href="{{ url_for('index')}}">Home</a></li>
                         <li class="breadcrumb-item active" aria-current="page">Purchase Orders</li>
                     </ol>
@@ -41,7 +41,7 @@
     <!--end::Navbar-->
 
     {% include 'sidebar.html' %}
-    
+
     <!--begin::App Main-->
     <main class="app-main">
         <div style="margin-top: 10px;"></div>
@@ -55,11 +55,11 @@
                         <!--begin::Card-->
                         <div class="card mb-4">
                             <!--begin::Card Header-->
-                            <div class="card-header">
-                                <div class="row g-2 align-items-center">
+                            <div class="card-header d-flex" style="width: 100%;">
+                                <div class="d-flex" style="width: 100%;">
                                     <div class="col-12 col-md-8">
                                         <h3 class="card-title">
-                                            <form action="{{ url_for('purchase_orders.list_purchase_orders') }}" method="get" role="search">
+                                            <!-- <form action="{{ url_for('purchase_orders.list_purchase_orders') }}" method="get" role="search">
                                                 <div class="input-group input-group-sm w-auto">
                                                     <select class="form-control flex-shrink-0"
                                                             id="purchase-order-search-field"
@@ -97,20 +97,19 @@
                                                         <i class="bi bi-search" aria-hidden="true"></i>
                                                     </button>
                                                 </div>
-                                            </form>
+                                            </form> -->
                                         </h3>
                                     </div>
                                     <div class="col-12 col-md-4">
-                                        <div class="d-flex flex-wrap justify-content-md-end gap-2">
-                                                <button type="button" 
-                                                    class="btn btn-sm btn-primary" 
-                                                    title="Create new PO"
-                                                    data-bs-toggle="modal"
-                                                    data-bs-target="#modal-create-po"
-                                                >
-                                                    <i class="bi bi-plus me-1" aria-hidden="true"></i>New
-                                                </button>
-                                            </form>
+                                        <div style="display: flex; justify-content: flex-end;">
+                                            <button type="button"
+                                                class="btn btn-sm btn-primary"
+                                                title="Create new PO"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#modal-create-po"
+                                            >
+                                                <i class="bi bi-plus me-1" aria-hidden="true"></i>New Purchase Order
+                                            </button>
                                         </div>
                                     </div>
                                 </div>
@@ -119,264 +118,15 @@
 
                             <!--begin::Card Body-->
                             <div class="card-body p-0">
-                                <div class="table-responsive">
-                                    {% macro sort_header(label, column, sort_by, sort_direction) %}
-                                        {% set active = sort_by == column %}
-                                        {% set next_direction = 'desc' if active and sort_direction == 'asc' else 'asc' %}
-                                        <th scope="col"
-                                            class="sortable{% if active %} sort-{{ sort_direction }}{% endif %}"
-                                            aria-sort="{% if active and sort_direction == 'asc' %}ascending{% elif active %}descending{% else %}none{% endif %}">
-                                            <a class="th-content text-reset text-decoration-none"
-                                                href="{{ url_for('purchase_orders.list_purchase_orders', sort=column, direction=next_direction, page=1) }}"
-                                                aria-label="Sort by {{ label }}">
-                                                <span>{{ label }}</span>
-                                                <span class="sort-icons" aria-hidden="true">
-                                                    <i class="bi bi-chevron-up"></i>
-                                                    <i class="bi bi-chevron-down"></i>
-                                                </span>
-                                            </a>
-                                        </th>
-                                    {% endmacro %}
-                                    <table class="table table-hover align-middle m-0 fs-7" role="table">
-                                        <thead>
-                                            <tr>
-                                                {{ sort_header("PO Number", "po_number", sort_by, sort_direction) }}
-                                                {{ sort_header("Customer Name", "customer_name", sort_by, sort_direction) }}
-                                                {{ sort_header("Order Date", "order_date", sort_by, sort_direction) }}
-                                                {{ sort_header("Due Date", "due_date", sort_by, sort_direction) }}
-                                                {{ sort_header("Status", "status", sort_by, sort_direction) }}
-                                                {{ sort_header("Quantity", "total_quantity", sort_by, sort_direction) }}
-                                                {{ sort_header("Inspected", "inspected_pct", sort_by, sort_direction) }}
-                                                {{ sort_header("Delivered", "delivered_pct", sort_by, sort_direction) }}
-                                                {{ sort_header("Created By", "created_by_worker_name", sort_by, sort_direction) }}
-                                                {{ sort_header("Created At", "created_at", sort_by, sort_direction) }}
-                                                {{ sort_header("Updated At", "updated_at", sort_by, sort_direction) }}
-                                                <th class="text-end" scope="col">Actions</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {% for purchase_order in purchase_orders %}
-                                            <tr>
-                                                <td class="text-primary" style="font-weight:500;">
-                                                    <a href="{{ url_for('purchase_order_form.initialize_form', purchase_order_id=purchase_order.id) }}"
-                                                        aria-label="Edit details for {{ purchase_order.po_number or purchase_order.id }}"
-                                                        title="Edit/View details"
-                                                    >
-                                                    {{ purchase_order.po_number }}
-                                                    </a>
-                                                </td>
-                                                <td>{{ customer_name_by_po_id.get(purchase_order.id, "") }}</td>
-                                                <td>{{ purchase_order.order_date or "" }}</td>
-                                                <td>{{ purchase_order.due_date or "" }}</td>
-                                                <td>
-                                                    {% if purchase_order.status == 'Drafted' %}
-                                                        <span class="badge gray">{{ purchase_order.status }}</span>
-                                                    {% elif purchase_order.status == 'Received'%}
-                                                        <span class="badge yellow">{{ purchase_order.status }}</span>
-                                                    {% elif purchase_order.status == 'Planned' %}
-                                                        <span class="badge info">{{ purchase_order.status }}</span>
-                                                    {% elif purchase_order.status == 'In-production' %}
-                                                        <span class="badge green">{{ purchase_order.status }}</span>
-                                                    {% elif purchase_order.status == 'Partially Completed' %}
-                                                        <span class="badge blue">{{ purchase_order.status }}</span>
-                                                    {% elif purchase_order.status == 'Completed' %}
-                                                        <span class="badge green">{{ purchase_order.status }}</span>
-                                                    {% elif purchase_order.status == 'Canceled'%}
-                                                        <span class="badge red">{{ purchase_order.status }}</span>
-                                                    {% endif %}
-                                                </td>
-                                                <td>
-                                                    {{ "{:,}".format(total_quantity_by_po_id.get(purchase_order.id, 0)) }}
-                                                </td>
-                                                <td>
-                                                    {% set pct = progress_pct_by_po_id.get(purchase_order.id, 0) %}
-                                                    <div style="display: flex; flex-direction: column;">
-                                                        <span class="text-nowrap fs-7">{{ "{:,}".format(inspected_by_po_id.get(purchase_order.id, 0)) }}</span>
-                                                        <div class="progress progress-lg flex-grow-1"
-                                                            role="progressbar"
-                                                            aria-label="Purchase order inspected progress"
-                                                            aria-valuenow="{{ pct }}"
-                                                            aria-valuemin="0" aria-valuemax="100"
-                                                            style="position: relative; height: 1.25rem; border-radius: 0.375rem; min-width: 80px;">
-                                                            <div class="progress-bar bg-success progress-bar-animated"
-                                                                data-progress="{{ pct }}"
-                                                                style="border-radius: 0.375rem;">
-                                                            </div>
-                                                            <div class="po-progress-bar-text">
-                                                                <span>{{ pct }}%</span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </td>
-                                                <td>
-                                                    {% set delivered_pct = delivered_pct_by_po_id.get(purchase_order.id, 0) %}
-                                                    <div style="display: flex; flex-direction: column;">
-                                                        <span class="text-nowrap">{{ "{:,}".format(delivered_by_po_id.get(purchase_order.id, 0)) }}</span>
-                                                        <div class="progress progress-lg flex-grow-1"
-                                                            role="progressbar"
-                                                            aria-label="Purchase order delivered progress"
-                                                            aria-valuenow="{{ delivered_pct }}"
-                                                            aria-valuemin="0" aria-valuemax="100"
-                                                            style="position: relative; height: 1.25rem; border-radius: 0.375rem; min-width: 80px;">
-                                                            <div class="progress-bar bg-primary progress-bar-animated"
-                                                                data-progress="{{ delivered_pct }}"
-                                                                style="border-radius: 0.375rem;">
-                                                            </div>
-                                                            <div class="po-progress-bar-text">
-                                                                <span>{{ delivered_pct }}%</span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </td>
-                                                <td>{{ creator_name_by_po_id.get(purchase_order.id, "") }}</td>
-                                                <td>{{ purchase_order.created_at.strftime("%Y-%m-%d %I:%M %p") }}</td>
-                                                <td>{{ purchase_order.updated_at.strftime("%Y-%m-%d %I:%M %p") }}</td>
-                                                <td class="text-end">
-                                                    {% set can_complete_po = (
-                                                        delivered_pct == 100 and pct == 100
-                                                    ) %}
-                                                    {% if can_complete_po %}
-                                                        <button type="button"
-                                                            class="btn btn-sm btn-outline-success"
-                                                            aria-label="Complete purchase order {{ purchase_order.po_number or purchase_order.id }}"
-                                                            title="Mark as complete"
-                                                            data-bs-toggle="modal"
-                                                            data-bs-target="#modal-complete-purchase-order"
-                                                            data-complete-url=""
-                                                            data-purchase-order-id="{{ purchase_order.id }}"
-                                                            data-purchase-order-number="{{ purchase_order.po_number or '' }}"
-                                                        >   
-                                                        <i class="bi bi-check-lg" aria-hidden="true"></i>
-                                                    </button>
-                                                    {% endif %}
-
-                                                    {% if pct > 0 %}
-                                                    <a href="{{ url_for('purchase_order_delivery.list_delivery', purchase_order_id=purchase_order.id)  }}"
-                                                        aria-label="Manage deliveries for {{ purchase_order.po_number or purchase_order.id }}"
-                                                        title="Manage Deliveries"
-                                                        class="btn btn-sm btn-outline-primary"
-                                                    ><i class="bi bi-truck" aria-hidden="true"></i></a>
-                                                    {% endif %}
-
-                                                    
-
-                                                    {% set can_delete_po = (
-                                                        purchase_order.status == 'Drafted'
-                                                    ) %}
-
-                                                    <button type="button"
-                                                            class="btn btn-sm btn-outline-danger"
-                                                            aria-label="Delete purchase order {{ purchase_order.po_number or purchase_order.id }}"
-                                                            title="Delete purchase order"
-                                                            
-                                                            {% if can_delete_po %}
-                                                                data-bs-toggle="modal"
-                                                                data-bs-target="#modal-delete-purchase-order"
-                                                                data-delete-url="{{ url_for('purchase_orders.delete_purchase_order', purchase_order_id=purchase_order.id) }}"
-                                                                data-purchase-order-id="{{ purchase_order.id }}"
-                                                                data-purchase-order-number="{{ purchase_order.po_number or '' }}"
-                                                            {% else %}
-                                                                disabled
-                                                            {% endif %}>
-                                                            
-                                                        <i class="bi bi-trash" aria-hidden="true"></i>
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                            {% else %}
-                                            <tr>
-                                                <td colspan="12" class="text-center text-body-secondary py-2">
-                                                    No purchase order have been created yet.
-                                                </td>
-                                            </tr>
-                                            {% endfor %}
-                                        </tbody>
-                                    </table>
+                                <!-- Tabulator table container -->
+                                <div class="table-inspection fs-7" id="purchase-orders-table"
+                                     data-purchase-orders='{{ purchase_orders | tojson }}'
+                                     data-form-url="{{ url_for('purchase_order_form.initialize_form', purchase_order_id=0) }}"
+                                     data-delivery-url="{{ url_for('purchase_order_delivery.list_delivery', purchase_order_id=0) }}"
+                                     data-delete-url="{{ url_for('purchase_orders.delete_purchase_order', purchase_order_id=0) }}">
                                 </div>
-                                <!-- /.table-responsive -->
                             </div>
                             <!--end::Card Body-->
-                        
-                            <!--begin::Card Footer-->
-                            <div class="card-footer clearfix">
-                                <div class="float-start pt-1 fs-7 text-body-secondary">
-                                    {% if pagination.total %}
-                                        Showing {{ pagination.first }} to {{ pagination.last }}
-                                        of {{ pagination.total }} purchase orders
-                                    {% else %}
-                                        No purchase order to display
-                                    {% endif %}
-                                </div>
-
-                                {% if pagination.pages > 1 %}
-                                <nav aria-label="Purchase order class pages">
-                                    <ul class="pagination pagination-sm m-0 float-end">
-                                        <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
-                                            {% if pagination.has_prev %}
-                                                <a class="page-link"
-                                                    href="{{ url_for('purchase_orders.list_purchase_orders', 
-                                                        page=pagination.prev_num, 
-                                                        sort=sort_by, 
-                                                        direction=sort_direction,
-                                                        search_field=search_field,
-                                                        q=search_query
-                                                    ) }}"
-                                                    aria-label="Previous">«</a>
-                                            {% else %}
-                                                <span class="page-link" aria-hidden="true">«</span>
-                                            {% endif %}
-                                        </li>
-
-                                        {% for page_num in pagination.iter_pages(
-                                            left_edge=1,
-                                            right_edge=1,
-                                            left_current=1,
-                                            right_current=2
-                                        ) %}
-                                            {% if page_num %}
-                                                <li class="page-item {% if page_num == pagination.page %}active{% endif %}">
-                                                    {% if page_num == pagination.page %}
-                                                        <span class="page-link" aria-current="page">{{ page_num }}</span>
-                                                    {% else %}
-                                                        <a class="page-link"
-                                                            href="{{ url_for('purchase_orders.list_purchase_orders', 
-                                                                page=page_num, 
-                                                                sort=sort_by, 
-                                                                direction=sort_direction,
-                                                                search_field=search_field,
-                                                                q=search_query
-                                                            ) }}">
-                                                            {{ page_num }}
-                                                        </a>
-                                                    {% endif %}
-                                                </li>
-                                            {% else %}
-                                                <li class="page-item disabled">
-                                                    <span class="page-link">…</span>
-                                                </li>
-                                            {% endif %}
-                                        {% endfor %}
-
-                                        <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
-                                            {% if pagination.has_next %}
-                                                <a class="page-link"
-                                                    href="{{ url_for('purchase_orders.list_purchase_orders', 
-                                                    page=pagination.next_num,
-                                                    sort=sort_by, 
-                                                    direction=sort_direction,
-                                                    search_field=search_field,
-                                                    q=search_query
-                                                ) }}"
-                                                aria-label="Next">»</a>
-                                            {% else %}
-                                                <span class="page-link" aria-hidden="true">»</span>
-                                            {% endif %}
-                                        </li>
-                                    </ul>
-                                </nav>
-                                {% endif %}
-                            </div>
-                            <!--end::Card Footer-->
 
                         </div>
                         <!--end::Card-->
@@ -387,10 +137,10 @@
 
 
                 <!--begin::Confirm Create Modal-->
-                <div class="modal fade" 
-                    id="modal-create-po" 
-                    tabindex="-1" 
-                    aria-labelledby="modal-create-po-label" 
+                <div class="modal fade"
+                    id="modal-create-po"
+                    tabindex="-1"
+                    aria-labelledby="modal-create-po-label"
                     style="display: none;" aria-hidden="true"
                 >
                     <div class="modal-dialog">
@@ -428,8 +178,8 @@
                 <!--end::Confirm Create Modal-->
 
                 <!--begin::Delete Modal-->
-                <div class="modal fade" id="modal-delete-purchase-order" 
-                    tabindex="-1" 
+                <div class="modal fade" id="modal-delete-purchase-order"
+                    tabindex="-1"
                     aria-labelledby="modal-delete-purchase-order-label" aria-hidden="true">
                     <div class="modal-dialog">
                         <div class="modal-content">
