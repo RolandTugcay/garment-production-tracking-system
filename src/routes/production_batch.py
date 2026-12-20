@@ -654,16 +654,20 @@ def production_batch_details(batch_id):
             models.PurchaseOrderItem.id
             == models.ProductionBatchQC.purchase_order_item_id,
         )
+        # The voided filter must live in the ON clause: putting it in WHERE
+        # would drop every reinspection that has no rejections at all, and
+        # their passed-reinspection quantity is exactly what resolves the
+        # parent's rejections.
         .outerjoin(
             models.ProductionBatchQCRejections,
-            models.ProductionBatchQCRejections.production_batch_qc_id
-            == models.ProductionBatchQC.id,
+            (models.ProductionBatchQCRejections.production_batch_qc_id
+             == models.ProductionBatchQC.id)
+            & (models.ProductionBatchQCRejections.voided_at.is_(None)),
         )
         .where(
             models.ProductionBatchQC.production_batch_id == batch_id,
             models.ProductionBatchQC.type == "Reinspection",
             models.ProductionBatchQC.voided_at.is_(None),
-            models.ProductionBatchQCRejections.voided_at.is_(None),
         )
         .group_by(
             models.ProductionBatchQC.production_batch_id,
@@ -673,26 +677,22 @@ def production_batch_details(batch_id):
         .cte("reinspection")
     )
 
-    # Net rejected = initial_rejected - (reinspection_qty - reinspection_rejected) + reinspection_rejected
-    # = initial_rejected - reinspection_passed + reinspection_rejected
+    # Outstanding rejected = initial rejections that have not been cleared by
+    # reinspection. A reinspection "passes" (reinspection_qty -
+    # reinspection_rejected) of the parent's rejected units, and any units it
+    # fails again are already covered by the parent's rejection count - they
+    # do not add to it. Chained reinspections (reinspection_qc_id -> ... ->
+    # final pass) each contribute their own passed quantity, so units that
+    # fail once, get re-checked, fail again, and finally pass are counted as
+    # rejected 0 in the end.
     rejected = (
         select(
-            func.coalesce(
-                initial_rejected.c.production_batch_id,
-                reinspection.c.production_batch_id
-            ).label("production_batch_id"),
-            func.coalesce(
-                initial_rejected.c.color,
-                reinspection.c.color
-            ).label("color"),
-            func.coalesce(
-                initial_rejected.c.size,
-                reinspection.c.size
-            ).label("size"),
+            initial_rejected.c.production_batch_id.label("production_batch_id"),
+            initial_rejected.c.color.label("color"),
+            initial_rejected.c.size.label("size"),
             (
                 func.coalesce(initial_rejected.c.quantity_rejected, 0)
                 - func.coalesce(reinspection.c.reinspection_qty, 0)
-                + func.coalesce(reinspection.c.reinspection_rejected, 0)
                 + func.coalesce(reinspection.c.reinspection_rejected, 0)
             ).label("quantity_rejected"),
         )
