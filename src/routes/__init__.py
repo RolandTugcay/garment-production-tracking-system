@@ -12,6 +12,7 @@ from src.routes.production_batch_qc import production_batch_qc_bp
 from src.routes.production_batch_qc_form import production_batch_qc_form_bp
 from src.routes.purchase_order_delivery import purchase_order_delivery_bp
 from src.routes.purchase_order_delivery_form import purchase_order_delivery_form_bp
+from src.routes.purchase_order_delivery_rejection import purchase_order_delivery_rejection_bp
 
 __all__ = [
     "worker_classes_bp",
@@ -28,4 +29,5 @@ __all__ = [
     "production_batch_qc_form_bp",
     "purchase_order_delivery_bp",
     "purchase_order_delivery_form_bp",
+    "purchase_order_delivery_rejection_bp"
 ]

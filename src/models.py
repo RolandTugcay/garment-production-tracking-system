@@ -728,28 +728,6 @@ class ProductionBatchQCRejections(db.Model):
         ),
     )
 
-    worker_id = db.Column(
-        db.Integer,
-        db.ForeignKey(
-            "public.workers.id",
-            name="fk_production_batch_qc_rejections_worker",
-            onupdate="NO ACTION",
-            ondelete="NO ACTION",
-        ),
-        nullable=False,
-    )
-
-    garment_job_id = db.Column(
-        db.Integer,
-        db.ForeignKey(
-            "public.garment_jobs.id",
-            name="fk_production_batch_rejections_garment_job_id",
-            onupdate="NO ACTION",
-            ondelete="NO ACTION",
-        ),
-        nullable=False,
-    )
-
     code = db.Column(db.String(50))
     quantity = db.Column(db.Integer, nullable=False)
     notes = db.Column(db.String(255))
@@ -764,6 +742,15 @@ class ProductionBatchQCRejections(db.Model):
 
     void_request_reason = db.Column(db.String(255))
     void_reason = db.Column(db.String(255))
+
+    # Job assignments belonging to this rejection. Declared so the save
+    # routes can build job rows with rejection=<rejection> before the
+    # rejection's id is flushed, and so voiding a rejection cascades.
+    jobs = db.relationship(
+        "ProductionBatchQCRejectionJobs",
+        back_populates="rejection",
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self):
         return f"<ProductionBatchQCRejections {self.code}>"
@@ -1041,6 +1028,42 @@ class ProductionBatchQCRejectionJobs(db.Model):
     )
 
     reason = db.Column(db.String(50))
+
+    void_request_by_user_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.users.id",
+            name="fk_qc_rejection_jobs_void_request_by_user_id",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+    )
+
+    voided_by_user_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.users.id",
+            name="fk_qc_rejection_jobs_voided_by",
+            onupdate="NO ACTION",
+            ondelete="NO ACTION",
+        ),
+    )
+
+    void_requested_at = db.Column(
+        db.DateTime(timezone=False),
+    )
+
+    voided_at = db.Column(
+        db.DateTime(timezone=False),
+    )
+
+    void_request_reason = db.Column(db.String(255))
+    void_reason = db.Column(db.String(255))
+
+    rejection = db.relationship(
+        "ProductionBatchQCRejections",
+        back_populates="jobs",
+    )
 
     def __repr__(self):
         return f"<ProductionBatchQCRejectionJobs {self.id}>"

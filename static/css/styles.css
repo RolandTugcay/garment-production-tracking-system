@@ -707,7 +707,8 @@ th.sort-desc .bi-chevron-down {
 
 
 /* Font size of the filter input box in the header */
-.tabulator .tabulator-header .tabulator-col .tabulator-header-filter input {
+.tabulator .tabulator-header .tabulator-col .tabulator-header-filter input, 
+.tabulator .tabulator-header .tabulator-col .tabulator-header-filter select {
   font-size: 14px;
   padding: 2px 6px; /* optional: adjust padding to fit smaller/larger text */
 }
@@ -720,32 +721,46 @@ th.sort-desc .bi-chevron-down {
 
 /*-- Inspection Table -*/
 /* Outer table border */
-#table-inspection.tabulator {
+#table-inspection.tabulator,
+#purchase-orders-table.tabulator,
+#table-deliveries.tabulator {
   border: 1px solid var(--tabulator_border);
   border-radius: 6px;
 }
 
 /* Header bottom border and column dividers */
-#table-inspection .tabulator-header {
+#table-inspection .tabulator-header,
+#purchase-orders-table .tabulator-header,
+#table-deliveries .tabulator-header {
   border-bottom: 1px solid var(--tabulator_border);
 }
 
-#table-inspection .tabulator-header .tabulator-col {
+#table-inspection .tabulator-header .tabulator-col,
+#purchase-orders-table .tabulator-header .tabulator-col,
+#table-deliveries .tabulator-header .tabulator-col {
   border-right: 1px solid var(--tabulator_border);
 }
 
 /* Row dividers and cell borders (grid style) */
-#table-inspection .tabulator-row {
+#table-inspection .tabulator-row,
+#purchase-orders-table .tabulator-row,
+#table-deliveries .tabulator-row {
   border-bottom: 1px solid var(--tabulator_border);
 }
 
-#table-inspection .tabulator-row .tabulator-cell {
+#table-inspection .tabulator-row .tabulator-cell,
+#purchase-orders-table .tabulator-row .tabulator-cell,
+#table-deliveries .tabulator-row .tabulator-cell {
   border-right: 1px solid var(--tabulator_border);
 }
 
 /* Remove trailing right border on the last column */
 #table-inspection .tabulator-header .tabulator-col:last-child,
-#table-inspection .tabulator-row .tabulator-cell:last-child {
+#table-inspection .tabulator-row .tabulator-cell:last-child,
+#purchase-orders-table .tabulator-header .tabulator-col:last-child,
+#purchase-orders-table .tabulator-row .tabulator-cell:last-child,
+#table-deliveries .tabulator-header .tabulator-col:last-child,
+#table-deliveries .tabulator-row .tabulator-cell:last-child {
   border-right: none;
 }
 
@@ -824,3 +839,28 @@ color: #999;
   box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.35);
 }
 
+.card-header small {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--muted-alt);
+}
+
+.card-header strong {
+    margin: 0;
+    font-size: 0.875rem;
+    font-weight: bolder;
+}
+
+.job-toggle i {
+  display: inline-block;
+  transition: transform 0.2s ease;
+}
+
+.job-toggle[aria-expanded="true"] i {
+  transform: rotate(90deg);
+}
+/* Jobs toggle chevron rotation while the assignments panel is open */
+.rotate-90 {
+    transform: rotate(90deg);
+    transition: transform 0.15s ease;
+}
