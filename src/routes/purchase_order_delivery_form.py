@@ -79,14 +79,18 @@ def new_delivery(purchase_order_id):
             func.sum(models.ProductionBatchQC.quantity).label("reinspection_qty"),
             func.coalesce(func.sum(models.ProductionBatchQCRejections.quantity), 0).label("reinspection_rejected"),
         )
+        # The voided filter must live in the ON clause: putting it in WHERE
+        # would drop every reinspection that has no rejections at all, and
+        # their passed-reinspection quantity is exactly what resolves the
+        # parent's rejections.
         .outerjoin(
             models.ProductionBatchQCRejections,
-            models.ProductionBatchQCRejections.production_batch_qc_id == models.ProductionBatchQC.id,
+            (models.ProductionBatchQCRejections.production_batch_qc_id == models.ProductionBatchQC.id)
+            & (models.ProductionBatchQCRejections.voided_at.is_(None)),
         )
         .where(
             models.ProductionBatchQC.type == "Reinspection",
             models.ProductionBatchQC.voided_at.is_(None),
-            models.ProductionBatchQCRejections.voided_at.is_(None),
         )
         .group_by(models.ProductionBatchQC.purchase_order_item_id)
         .cte("reinspection")
@@ -99,7 +103,6 @@ def new_delivery(purchase_order_id):
             (
                 func.coalesce(initial_rejected.c.quantity_rejected, 0)
                 - func.coalesce(reinspection.c.reinspection_qty, 0)
-                + func.coalesce(reinspection.c.reinspection_rejected, 0)
                 + func.coalesce(reinspection.c.reinspection_rejected, 0)
             ).label("quantity_rejected"),
         )
@@ -296,14 +299,18 @@ def save_delivery(purchase_order_id):
             func.sum(models.ProductionBatchQC.quantity).label("reinspection_qty"),
             func.coalesce(func.sum(models.ProductionBatchQCRejections.quantity), 0).label("reinspection_rejected"),
         )
+        # The voided filter must live in the ON clause: putting it in WHERE
+        # would drop every reinspection that has no rejections at all, and
+        # their passed-reinspection quantity is exactly what resolves the
+        # parent's rejections.
         .outerjoin(
             models.ProductionBatchQCRejections,
-            models.ProductionBatchQCRejections.production_batch_qc_id == models.ProductionBatchQC.id,
+            (models.ProductionBatchQCRejections.production_batch_qc_id == models.ProductionBatchQC.id)
+            & (models.ProductionBatchQCRejections.voided_at.is_(None)),
         )
         .where(
             models.ProductionBatchQC.type == "Reinspection",
             models.ProductionBatchQC.voided_at.is_(None),
-            models.ProductionBatchQCRejections.voided_at.is_(None),
         )
         .group_by(models.ProductionBatchQC.purchase_order_item_id)
         .cte("reinspection")
@@ -316,7 +323,6 @@ def save_delivery(purchase_order_id):
             (
                 func.coalesce(initial_rejected.c.quantity_rejected, 0)
                 - func.coalesce(reinspection.c.reinspection_qty, 0)
-                + func.coalesce(reinspection.c.reinspection_rejected, 0)
                 + func.coalesce(reinspection.c.reinspection_rejected, 0)
             ).label("quantity_rejected"),
         )
@@ -961,14 +967,18 @@ def initialize_form(delivery_id):
             func.sum(models.ProductionBatchQC.quantity).label("reinspection_qty"),
             func.coalesce(func.sum(models.ProductionBatchQCRejections.quantity), 0).label("reinspection_rejected"),
         )
+        # The voided filter must live in the ON clause: putting it in WHERE
+        # would drop every reinspection that has no rejections at all, and
+        # their passed-reinspection quantity is exactly what resolves the
+        # parent's rejections.
         .outerjoin(
             models.ProductionBatchQCRejections,
-            models.ProductionBatchQCRejections.production_batch_qc_id == models.ProductionBatchQC.id,
+            (models.ProductionBatchQCRejections.production_batch_qc_id == models.ProductionBatchQC.id)
+            & (models.ProductionBatchQCRejections.voided_at.is_(None)),
         )
         .where(
             models.ProductionBatchQC.type == "Reinspection",
             models.ProductionBatchQC.voided_at.is_(None),
-            models.ProductionBatchQCRejections.voided_at.is_(None),
         )
         .group_by(models.ProductionBatchQC.purchase_order_item_id)
         .cte("reinspection")
@@ -981,7 +991,6 @@ def initialize_form(delivery_id):
             (
                 func.coalesce(initial_rejected.c.quantity_rejected, 0)
                 - func.coalesce(reinspection.c.reinspection_qty, 0)
-                + func.coalesce(reinspection.c.reinspection_rejected, 0)
                 + func.coalesce(reinspection.c.reinspection_rejected, 0)
             ).label("quantity_rejected"),
         )
