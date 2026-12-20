@@ -20,6 +20,12 @@
         return;
     }
 
+    // View-inspection mode: the quantity is already saved and locked; the
+    // max guard must not run (its message would flag the stored value).
+    if ((document.getElementById("inspection-id")?.value || "").trim() !== "") {
+        return;
+    }
+
     // Message element below the field; created once, hidden by default.
     let messageEl = document.getElementById("inspection-quantity-message");
     if (!messageEl) {
@@ -144,19 +150,138 @@
     const inspectionSaved = Boolean((inspectionIdInput?.value || "").trim());
     const form = rejectionsTable.closest("form");
     const newRejectionsInput = document.getElementById("new-rejections");
+    const poItemSelect = document.getElementById("purchase-order-item-id");
+    const quantityInput = document.getElementById("inspection-quantity");
+
+    // Option lists for building job assignment lines client-side (mirrors the
+    // server-rendered dropdowns; the panel embeds them as JSON).
+    const jobsDataEl = document.getElementById("rejection-jobs-data");
+    let workerOptionsHtml = "";
+    let jobOptionsHtml = "";
+    if (jobsDataEl) {
+        try {
+            const jobsData = JSON.parse(jobsDataEl.textContent);
+            workerOptionsHtml = (jobsData.workers || []).map(
+                (w) => `<option value="${w.id}">${w.label}</option>`
+            ).join("");
+            jobOptionsHtml = (jobsData.jobs || []).map(
+                (j) => `<option value="${j.id}">${j.label}</option>`
+            ).join("");
+        } catch (e) {
+            console.warn("Could not parse rejection jobs data", e);
+        }
+    }
 
     const getRows = () =>
         Array.from(rejectionsBody.querySelectorAll("tr[data-row-saved]"));
     const getRowField = (row, name) => row.querySelector(`[name="${name}"]`);
     let currentRow = getRows().at(-1) || null;
 
-    // A row is complete when worker, job, and quantity are filled in.
+    // A row is complete when the quantity is filled in. Job assignments
+    // (worker + job + reason) are optional lines managed in the panel.
     const rowIsComplete = (row) =>
-        Boolean(
-            getRowField(row, "rejection_worker_id")?.value &&
-            getRowField(row, "rejection_garment_job_id")?.value &&
-            getRowField(row, "rejection_quantity")?.value,
-        );
+        Boolean(getRowField(row, "rejection_quantity")?.value);
+
+    // ---- Job assignment panel helpers ----
+    // Each rejection row has a sibling <tr data-jobs-row> with assignment
+    // lines. Unsaved rows keep editable worker/job selects + reason inputs;
+    // saved rows (inspection saved) render read-only lines with void buttons.
+    const getJobsRow = (row) => row.nextElementSibling;
+
+    const getJobLines = (row) => {
+        const jobsRow = getJobsRow(row);
+        return jobsRow
+            ? Array.from(jobsRow.querySelectorAll("[data-job-line]"))
+            : [];
+    };
+
+    // Read the staged assignments of a row (unsaved editing mode): each line
+    // holds select[name='job_worker_id'], select[name='job_garment_job_id'],
+    // input[name='job_reason'].
+    const readStagedJobs = (row) =>
+        getJobLines(row).map((line) => ({
+            worker_id: line.querySelector("select[name='job_worker_id']")?.value || "",
+            garment_job_id: line.querySelector("select[name='job_garment_job_id']")?.value || "",
+            reason: line.querySelector("input[name='job_reason']")?.value.trim() || "",
+        })).filter((j) => j.worker_id && j.garment_job_id);
+
+    // Refresh the chip count + summary on the main row.
+    const refreshJobsChip = (row) => {
+        const count = getJobLines(row).filter((line) => {
+            const w = line.querySelector("select[name='job_worker_id']");
+            const j = line.querySelector("select[name='job_garment_job_id']");
+            // Saved (read-only) lines carry inputs, not selects.
+            if (w && j) return w.value && j.value;
+            return Boolean(line.querySelector("input[name='rejection_job_id']")?.value);
+        }).length;
+        const chip = row.querySelector("[data-jobs-count]");
+        if (chip) chip.textContent = String(count);
+    };
+
+    // Toggle panel visibility.
+    rejectionsBody.addEventListener("click", (event) => {
+        const toggle = event.target.closest("[data-jobs-toggle]");
+        if (!toggle) return;
+        const row = toggle.closest("tr[data-row-saved]");
+        const jobsRow = getJobsRow(row);
+        if (!jobsRow) return;
+        const show = jobsRow.hidden;
+        jobsRow.hidden = !show;
+        toggle.setAttribute("aria-expanded", show ? "true" : "false");
+        // Rotate the chevron while the panel is open.
+        toggle.querySelector("i")?.classList.toggle("rotate-90", show);
+    });
+
+    // Add / remove assignment lines when inspection inputs and the
+    // rejection row are both filled (but not yet saved to the database).
+    // Disable otherwise — match the main add-rejection gating logic.
+    rejectionsBody.addEventListener("click", (event) => {
+        const addBtn = event.target.closest("[data-jobs-add]");
+        if (addBtn && !addBtn.hidden) {
+            const jobsRow = addBtn.closest("tr[data-jobs-row]");
+            const row = jobsRow?.previousElementSibling;
+            // Disable if no row exists.
+            if (!row) return;
+            // Disable if inspection inputs are not yet filled.
+            const poSelected = poItemSelect.selectedOptions[0] && poItemSelect.selectedOptions[0].value !== "";
+            const qtyEntered = quantityInput.value.trim() !== "";
+            if (!poSelected || !qtyEntered) return;
+            // Also disable if the rejection row quantity is 0 or empty.
+            const rejQtyInput = row.querySelector("input[name='rejection_quantity']");
+            const rejQty = rejQtyInput?.value?.trim();
+            if (!rejQty || rejQty === "0") return;
+
+            const line = document.createElement("div");
+            line.className = "d-flex flex-wrap align-items-center gap-2 mb-2";
+            line.dataset.jobLine = "";
+            line.innerHTML =
+                '<select class="form-select form-select-sm fs-7" style="width: 320px;" name="job_worker_id">' +
+                '<option value="">-- No worker selected --</option>' +
+                workerOptionsHtml +
+                "</select>" +
+                '<select class="form-select form-select-sm fs-7" style="width: 220px;" name="job_garment_job_id">' +
+                '<option value="">-- No job selected --</option>' +
+                jobOptionsHtml +
+                "</select>" +
+                '<input type="text" class="form-control form-control-sm fs-7" style="width: 200px;" name="job_reason" maxlength="50" placeholder="Reason (optional)">' +
+                '<button type="button" class="btn btn-sm btn-outline-danger" data-jobs-remove aria-label="Remove assignment">&times;</button>';
+            jobsRow.querySelector("[data-jobs-panel]").appendChild(line);
+            refreshJobsChip(row);
+            return;
+        }
+
+        const removeBtn = event.target.closest("[data-jobs-remove]");
+        if (removeBtn) {
+            const line = removeBtn.closest("[data-job-line]");
+            const jobsRow = removeBtn.closest("tr[data-jobs-row]");
+            const row = jobsRow?.previousElementSibling;
+            // Assignments can be removed until the inspection is saved in the
+            // database; a locally-saved row is still editable.
+            if (inspectionSaved) return;
+            line?.remove();
+            if (row) refreshJobsChip(row);
+        }
+    });
 
     // Validation state per row: track last valid quantity value
     const rowValidQuantities = {};
@@ -192,9 +317,16 @@
 
             if (inspectionSaved) {
                 // Persisted rejections: only void is available, fields locked.
-                row.querySelectorAll("select, input:not([name='rejection_id'])").forEach((field) => {
+                // Job assignment read-only lines keep their void buttons.
+                row.querySelectorAll("select, input:not([name='rejection_id']):not([name='rejection_jobs_json'])").forEach((field) => {
                     field.disabled = true;
                 });
+                // Enable the Jobs toggle so users can view (and void) the
+                // rejection's saved job assignments.
+                const jobsToggle = row.querySelector("[data-jobs-toggle]");
+                if (jobsToggle) {
+                    jobsToggle.disabled = false;
+                }
                 // Disable void button if this rejection is already voided.
                 // The template pre-disables the button for Users who are not
                 // the inspector or when the inspection has a re-inspection;
@@ -208,10 +340,30 @@
                 // Voided By / Voided At / Void Reason stay disabled at all times —
                 // they are never manually entered.
                 row.querySelectorAll(
-                    "select, input:not([name='rejection_id']):not([name='rejection_code']):not([name='rejection_voided_by']):not([name='rejection_voided_at']):not([name='rejection_void_reason'])",
+                    "select, input:not([name='rejection_id']):not([name='rejection_code']):not([name='rejection_void_request_by']):not([name='rejection_void_requested_at']):not([name='rejection_voided_by']):not([name='rejection_voided_at']):not([name='rejection_void_reason']):not([name='rejection_jobs_json'])",
                 ).forEach((field) => {
                     field.disabled = saved;
                 });
+                // Job assignment panel: the add button shows only once the
+                // rejection row is saved in the table (not in the database);
+                // the Jobs toggle enables at the same point. DB-saved rows
+                // (inspection saved) keep the toggle for voiding but hide add.
+                const jobsRow = getJobsRow(row);
+                if (jobsRow) {
+                    jobsRow.querySelectorAll("[data-jobs-add]").forEach((btn) => {
+                        btn.hidden = !saved || inspectionSaved;
+                    });
+                    const jobsToggle = row.querySelector("[data-jobs-toggle]");
+                    if (jobsToggle) {
+                        jobsToggle.disabled = inspectionSaved ? false : !saved;
+                    }
+                    // Job line fields follow the row's saved state both ways.
+                    if (!inspectionSaved) {
+                        jobsRow.querySelectorAll("[data-job-line] select, [data-job-line] input[name='job_reason']").forEach((field) => {
+                            field.disabled = saved;
+                        });
+                    }
+                }
                 if (saveButton) saveButton.disabled = saved || !rowIsComplete(row);
                 if (removeButton) removeButton.disabled = false;
             }
@@ -249,7 +401,34 @@
             input.value = "";
         });
 
+        // cloneNode(true) on the row alone does not clone the jobs panel
+        // (it lives in a sibling <tr data-jobs-row>): clone it separately so
+        // the new row gets its own panel, then reset it — the copied toggle
+        // also carries the template row's job count text ("2 job(s)").
+        const templateJobsRow = templateRow.nextElementSibling?.matches?.("tr[data-jobs-row]")
+            ? templateRow.nextElementSibling
+            : null;
         rejectionsBody.appendChild(newRow);
+        if (templateJobsRow) {
+            const freshJobsRow = templateJobsRow.cloneNode(true);
+            freshJobsRow.hidden = true;
+            freshJobsRow.querySelectorAll("[data-job-line]").forEach((line) => line.remove());
+            freshJobsRow.querySelectorAll("input[name='rejection_job_id']").forEach((input) => input.remove());
+            const details = freshJobsRow.querySelector("[data-job-void-details]");
+            if (details) details.value = "";
+            freshJobsRow.querySelectorAll("[data-jobs-add]").forEach((btn) => { btn.hidden = true; });
+            newRow.after(freshJobsRow);
+        }
+
+        // Reset the toggle: no assignments yet, so it stays disabled at 0.
+        const newToggle = newRow.querySelector("[data-jobs-toggle]");
+        if (newToggle) {
+            newToggle.disabled = true;
+            newToggle.setAttribute("aria-expanded", "false");
+            const count = newToggle.querySelector("[data-jobs-count]");
+            if (count) count.textContent = "0";
+        }
+
         currentRow = newRow;
         refreshRejections();
     });
@@ -274,6 +453,10 @@
             const row = removeButton.closest("tr[data-row-saved]");
             if (!row) return;
 
+            const jobsRow = row.nextElementSibling?.matches?.("tr[data-jobs-row]")
+                ? row.nextElementSibling
+                : null;
+
             if (getRows().length === 1) {
                 // Keep one empty row in the table.
                 row.querySelectorAll("input[name='rejection_id']").forEach((input) => {
@@ -294,6 +477,30 @@
                 row.remove();
                 currentRow = getRows().at(-1) || null;
             }
+
+            // The row's job assignments go with it: wipe the panel on the
+            // kept empty row, or drop the panel row with the removed row.
+            if (jobsRow) {
+                if (getRows().length === 1) {
+                    // Kept empty row: clear its panel contents.
+                    jobsRow.hidden = true;
+                    jobsRow.querySelectorAll("[data-job-line]").forEach((line) => line.remove());
+                    jobsRow.querySelectorAll("input[name='rejection_job_id']").forEach((input) => input.remove());
+                    const details = jobsRow.querySelector("[data-job-void-details]");
+                    if (details) details.value = "";
+                    const toggle = row.querySelector("[data-jobs-toggle]");
+                    if (toggle) {
+                        toggle.disabled = true;
+                        toggle.setAttribute("aria-expanded", "false");
+                        const count = toggle.querySelector("[data-jobs-count]");
+                        if (count) count.textContent = "0";
+                    }
+                } else if (jobsRow.isConnected) {
+                    // Removed row: its jobs panel leaves the table with it.
+                    jobsRow.remove();
+                }
+            }
+
             refreshRejections();
         }
     });
@@ -342,17 +549,42 @@
     const voidManagerMode = voidForm?.dataset.userRole === "Manager";
     let voidTargetRow = null;
 
+    let voidTargetJobLine = null;
+
     rejectionsBody.addEventListener("click", (event) => {
-        const voidButton = event.target.closest("[data-row-void]");
+        const voidButton = event.target.closest("[data-row-void], [data-job-void]");
         if (!voidButton || voidButton.disabled) return;
 
-        voidTargetRow = voidButton.closest("tr[data-row-saved]");
-        if (voidCodeLabel) {
-            voidCodeLabel.textContent = voidButton.dataset.rejectionCode || "";
+        voidTargetJobLine = voidButton.hasAttribute("data-job-void")
+            ? voidButton.closest("[data-job-line]")
+            : null;
+        if (voidTargetJobLine) {
+            // Job assignment void: target is the parent rejection row.
+            voidTargetRow = voidButton.closest("tr[data-jobs-row]")?.previousElementSibling;
+            if (voidCodeLabel) {
+                voidCodeLabel.textContent = voidTargetRow?.querySelector("input[name='rejection_code']")?.value || "";
+            }
+        } else {
+            voidTargetRow = voidButton.closest("tr[data-row-saved]");
+            if (voidCodeLabel) {
+                voidCodeLabel.textContent = voidButton.dataset.rejectionCode || "";
+            }
         }
         if (voidReasonInput) voidReasonInput.value = "";
 
         const voidMode = voidButton.dataset.voidMode || "request";
+        const rejectRequestButton = document.getElementById("modal-void-rejection-reject");
+
+        // "Reject Request" only makes sense when approving a pending request;
+        // hide it in the request and manager-direct modes. (The template also
+        // hides it outright for non-Managers.)
+        if (rejectRequestButton) {
+            rejectRequestButton.hidden = voidMode !== "approve";
+        }
+
+        // Word the modal per target: a job-assignment void talks about the
+        // job assignment, not the rejection.
+        const targetNoun = voidTargetJobLine ? "job assignment" : "rejection";
 
         if (voidMode === "approve") {
             // Manager approving a pending request (any user's inspection).
@@ -374,7 +606,7 @@
             }
             if (voidMessage) {
                 voidMessage.textContent =
-                    "Approving will mark the rejection as voided and can no longer be edited.";
+                    `Approving will mark the ${targetNoun} as voided and can no longer be edited.`;
             }
             if (voidSubmitButton) voidSubmitButton.textContent = "Approve Void";
         } else if (voidMode === "manager-direct") {
@@ -387,7 +619,7 @@
             }
             if (voidMessage) {
                 voidMessage.textContent =
-                    "This will immediately void the rejection.";
+                    `This will immediately void the ${targetNoun}.`;
             }
             if (voidSubmitButton) voidSubmitButton.textContent = "Void Rejection";
         } else {
@@ -420,6 +652,42 @@
         });
 
         voidForm.addEventListener("submit", (event) => {
+            // Job assignment voids POST to the rejection-jobs routes.
+            if (voidTargetJobLine) {
+                const jobId = voidTargetJobLine.querySelector("input[name='rejection_job_id']")?.value || "";
+                const jobButton = voidTargetJobLine.querySelector("[data-job-void]");
+                const jobMode = jobButton?.dataset.voidMode || "request";
+                if (!jobId) {
+                    event.preventDefault();
+                    return;
+                }
+                if (activeSubmitButton?.name === "modal_void_rejection_reject") {
+                    event.preventDefault();
+                    return; // job assignments have no reject-request flow here
+                }
+                const reason = voidReasonInput?.value.trim();
+                if (!reason && jobMode !== "approve") {
+                    event.preventDefault();
+                    return;
+                }
+                if (jobMode === "approve" || jobMode === "manager-direct") {
+                    const baseAction = voidForm.dataset.jobVoidUrlBase;
+                    if (baseAction) {
+                        voidForm.action = baseAction.replace(/\/0\/void$/, `/${jobId}/void`);
+                    }
+                    voidReasonInput.disabled = false;
+                    voidReasonInput.name = "void_reason";
+                } else {
+                    const baseAction = voidForm.dataset.jobRequestVoidUrlBase;
+                    if (baseAction) {
+                        voidForm.action = baseAction.replace(/\/0\/request-void$/, `/${jobId}/request-void`);
+                    }
+                    voidReasonInput.name = "void_request_reason";
+                }
+                // No preventDefault: submit to the job-assignment route.
+                return;
+            }
+
             const rejectionId = voidTargetRow?.querySelector("input[name='rejection_id']")?.value || "";
             const voidButton = voidTargetRow?.querySelector("[data-row-void]");
             const voidMode = voidButton?.dataset.voidMode || "request";
@@ -484,14 +752,65 @@
         const newRejections = getRows()
             .filter((row) => row.dataset.rowSaved === "true" && rowIsComplete(row))
             .map((row) => ({
-                worker_id: getRowField(row, "rejection_worker_id")?.value || "",
-                garment_job_id: getRowField(row, "rejection_garment_job_id")?.value || "",
                 quantity: getRowField(row, "rejection_quantity")?.value || "",
                 notes: getRowField(row, "rejection_notes")?.value.trim() || "",
+                jobs: readStagedJobs(row),
             }));
 
         newRejectionsInput.value = JSON.stringify(newRejections);
     });
+
+    //=== SAVE VIA FETCH (STAY ON THE FORM) ===
+    // The save-confirmation modal's submit button posts the inspection form.
+    // Submit it with fetch instead: a failed save keeps the page (and every
+    // user input) untouched and shows the error inline; success navigates to
+    // the saved inspection's own form page.
+    (function () {
+        if (inspectionSaved || !form) return;
+
+        const saveModal = document.getElementById("modal-save-inspection");
+
+        function showSaveError(message) {
+            let alertEl = document.getElementById("inspection-save-error");
+            if (!alertEl) {
+                alertEl = document.createElement("div");
+                alertEl.id = "inspection-save-error";
+                alertEl.className = "alert alert-danger alert-dismissible fs-7";
+                alertEl.setAttribute("role", "alert");
+                alertEl.innerHTML =
+                    '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button><span></span>';
+                form.querySelector(".form-body")?.prepend(alertEl);
+            }
+            alertEl.querySelector("span").textContent = message;
+            alertEl.classList.remove("d-none");
+            alertEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+
+        form.addEventListener("submit", (event) => {
+            event.preventDefault();
+
+            fetch(form.action, {
+                method: "POST",
+                body: new FormData(form),
+                headers: { "X-Requested-With": "fetch" },
+            })
+                .then(async (response) => {
+                    const data = await response.json().catch(() => null);
+                    if (response.ok && data?.ok && data.redirect_url) {
+                        window.location.assign(data.redirect_url);
+                        return;
+                    }
+                    // Failed save: hide the confirmation modal, keep the page
+                    // and all user inputs, show the server's error message.
+                    window.bootstrap?.Modal?.getOrCreateInstance(saveModal)?.hide();
+                    showSaveError(data?.message || "Could not save the inspection.");
+                })
+                .catch(() => {
+                    window.bootstrap?.Modal?.getOrCreateInstance(saveModal)?.hide();
+                    showSaveError("Could not save the inspection.");
+                });
+        });
+    })();
 
     //=== ADD REJECTION BUTTON GATING & REJECTION QTY MAX ===
     (function () {
@@ -540,8 +859,6 @@
                 addRejectionButton.hidden = true;
                 rejectionsBody.querySelectorAll("tr input, tr select, tr textarea").forEach((field) => {
                     if (field.name === "rejection_code" ||
-                        field.name === "rejection_worker_id" ||
-                        field.name === "rejection_garment_job_id" ||
                         field.name === "rejection_quantity" ||
                         field.name === "rejection_notes") {
                         field.disabled = true;
@@ -555,9 +872,7 @@
                 // and notes fields on unsaved rows only (saved rows stay locked by
                 // refreshRejections).
                 rejectionsBody.querySelectorAll("tr[data-row-saved='false'] input, tr[data-row-saved='false'] select, tr[data-row-saved='false'] textarea").forEach((field) => {
-                    if (field.name === "rejection_worker_id" ||
-                        field.name === "rejection_garment_job_id" ||
-                        field.name === "rejection_quantity" ||
+                    if (field.name === "rejection_quantity" ||
                         field.name === "rejection_notes") {
                         field.disabled = false;
                     }
@@ -567,8 +882,6 @@
                 // on every row.
                 rejectionsBody.querySelectorAll("tr input, tr select, tr textarea").forEach((field) => {
                     if (field.name === "rejection_code" ||
-                        field.name === "rejection_worker_id" ||
-                        field.name === "rejection_garment_job_id" ||
                         field.name === "rejection_quantity" ||
                         field.name === "rejection_notes") {
                         field.disabled = true;
@@ -638,3 +951,8 @@
     refreshRejections();
 })();
 
+document.querySelectorAll(".job-toggle").forEach((button) => {
+  // Panel visibility and aria-expanded are handled by the delegated
+  // [data-jobs-toggle] listener inside the rejections IIFE above — this
+  // class is presentational only and needs no separate handler.
+});
