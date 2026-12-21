@@ -427,6 +427,17 @@ class PurchaseOrder(db.Model):
 
     notes = db.Column(db.Text)
 
+    completed_at = db.Column(db.DateTime(timezone=False))
+    completed_by_user_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "public.users.id",
+            name="fk_purchase_order_completed_by",
+            ondelete="NO ACTION",
+            onupdate="NO ACTION",
+        ),
+    )
+
     created_at = db.Column(
         db.DateTime(timezone=False),
         nullable=False,
