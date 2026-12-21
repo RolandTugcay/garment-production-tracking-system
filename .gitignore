@@ -18,15 +18,11 @@ venv/
 # Storage
 storage/attachments/
 
-# Temporary files
-tmp/
-output/
-
 #Project Context
 PROJECT_CONTEXT.md
 
-#backup
-backup/
-
 #migrations
 migrations/
+
+#local folder
+local/
