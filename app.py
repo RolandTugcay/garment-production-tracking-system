@@ -11,6 +11,7 @@ from sqlalchemy import or_, text
 from src.extensions import database_url, db, login_manager
 import src.routes as routes
 import src.models as models
+import src.models_snap as models_snap  # Register snapshot tables with SQLAlchemy.
 
 app = Flask(__name__)
 
