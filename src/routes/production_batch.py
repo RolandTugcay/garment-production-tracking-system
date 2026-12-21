@@ -562,6 +562,7 @@ def production_batch_details(batch_id):
             models.PurchaseOrderItem.size.label("size"),
             models.PurchaseOrderItem.quantity.label("total_quantity"),
             models.PurchaseOrderItem.unit_price.label("unit_price"),
+            models.PurchaseOrderItem.id.label("purchase_order_item_id"),
         )
         .join(
             models.PurchaseOrderItem,
@@ -706,8 +707,102 @@ def production_batch_details(batch_id):
         .cte("rejected")
     )
 
+    # Initial deliveries: quantities shipped to the customer, per PO item.
+    # Redelivery-type deliveries are excluded here and added back only in
+    # delivered_passed, matching the delivery form's quantity logic.
+    delivered = (
+        select(
+            models.PurchaseOrderDeliveryItems.purchase_order_item_id.label("purchase_order_item_id"),
+            func.sum(models.PurchaseOrderDeliveryItems.quantity).label("quantity_delivered"),
+        )
+        .join(
+            models.PurchaseOrderDelivery,
+            models.PurchaseOrderDelivery.id
+            == models.PurchaseOrderDeliveryItems.purchase_order_delivery_id,
+        )
+        .where(
+            models.PurchaseOrderDelivery.type == "Initial",
+            models.PurchaseOrderDelivery.voided_at.is_(None),
+        )
+        .group_by(models.PurchaseOrderDeliveryItems.purchase_order_item_id)
+        .cte("delivered")
+    )
+
+    # Redeliveries: replacement quantities shipped for rejected deliveries.
+    # Tracked separately so delivered_quantity stays Initial-only while
+    # delivered_passed can include these accepted replacement units.
+    redelivered = (
+        select(
+            models.PurchaseOrderDeliveryItems.purchase_order_item_id.label("purchase_order_item_id"),
+            func.sum(models.PurchaseOrderDeliveryItems.quantity).label("quantity_redelivered"),
+        )
+        .join(
+            models.PurchaseOrderDelivery,
+            models.PurchaseOrderDelivery.id
+            == models.PurchaseOrderDeliveryItems.purchase_order_delivery_id,
+        )
+        .where(
+            models.PurchaseOrderDelivery.type == "Redelivery",
+            models.PurchaseOrderDelivery.voided_at.is_(None),
+        )
+        .group_by(models.PurchaseOrderDeliveryItems.purchase_order_item_id)
+        .cte("redelivered")
+    )
+
+    # Delivery rejections: units the customer rejected at delivery (to be
+    # redelivered). Counted from rejections of any non-voided delivery -
+    # Initial or Redelivery - so units rejected again on a redelivery still
+    # show as open.
+    delivery_rejected = (
+        select(
+            models.PurchaseOrderDeliveryItems.purchase_order_item_id.label("purchase_order_item_id"),
+            func.sum(models.PurchaseOrderDeliveryRejections.quantity).label("quantity_delivery_rejected"),
+        )
+        .join(
+            models.PurchaseOrderDeliveryRejections,
+            models.PurchaseOrderDeliveryRejections.purchase_order_delivery_item_id
+            == models.PurchaseOrderDeliveryItems.id,
+        )
+        .join(
+            models.PurchaseOrderDelivery,
+            models.PurchaseOrderDelivery.id
+            == models.PurchaseOrderDeliveryItems.purchase_order_delivery_id,
+        )
+        .where(
+            models.PurchaseOrderDeliveryRejections.voided_at.is_(None),
+            models.PurchaseOrderDelivery.voided_at.is_(None),
+        )
+        .group_by(models.PurchaseOrderDeliveryItems.purchase_order_item_id)
+        .cte("delivery_rejected")
+    )
+
     inspected_qty = func.coalesce(inspected.c.quantity_inspected, 0)
     rejected_qty = func.coalesce(rejected.c.quantity_rejected, 0)
+    delivered_qty = func.coalesce(delivered.c.quantity_delivered, 0)
+    redelivered_qty = func.coalesce(redelivered.c.quantity_redelivered, 0)
+    delivery_rejected_qty = func.coalesce(delivery_rejected.c.quantity_delivery_rejected, 0)
+
+    # Delivered = units accepted by the customer: initial deliveries plus
+    # accepted redeliveries, minus units still rejected at delivery.
+    delivered_passed_qty = delivered_qty + redelivered_qty - delivery_rejected_qty
+
+    delivered_pct = case(
+        (
+            or_(
+                func.coalesce(batch_items.c.total_quantity, 0) == 0,
+                delivered_qty == 0,
+            ),
+            0,
+        ),
+        else_=cast(
+            func.round(
+                cast(delivered.c.quantity_delivered, Numeric)
+                / batch_items.c.total_quantity
+                * 100
+            ),
+            Integer,
+        ),
+    )
 
     progress_pct = case(
         (
@@ -738,6 +833,13 @@ def production_batch_details(batch_id):
             (inspected_qty - rejected_qty).label("passed"),
             batch_items.c.unit_price,
             progress_pct.label("progress_pct"),
+            delivered_qty.label("delivered_quantity"),
+            delivered_passed_qty.label("delivered_passed"),
+            # Outstanding delivery rejections: total rejections minus the
+            # redeliveries that resolved them. Redelivery quantity is fixed
+            # to the rejected quantity, so this cannot go negative.
+            (delivery_rejected_qty - redelivered_qty).label("delivered_rejected"),
+            delivered_pct.label("delivered_pct"),
         )
         .select_from(batch_items)
         .outerjoin(
@@ -752,17 +854,44 @@ def production_batch_details(batch_id):
             & (rejected.c.color == batch_items.c.color)
             & (rejected.c.size == batch_items.c.size),
         )
+        .outerjoin(
+            delivered,
+            delivered.c.purchase_order_item_id
+            == batch_items.c.purchase_order_item_id,
+        )
+        .outerjoin(
+            redelivered,
+            redelivered.c.purchase_order_item_id
+            == batch_items.c.purchase_order_item_id,
+        )
+        .outerjoin(
+            delivery_rejected,
+            delivery_rejected.c.purchase_order_item_id
+            == batch_items.c.purchase_order_item_id,
+        )
         .order_by(batch_items.c.color, batch_items.c.size)
     )
 
     items = db.session.execute(statement).all()
 
     # Totals across every size/color row, shown in the details modal footer.
+    totals_quantity = sum(item.quantity or 0 for item in items)
+    totals_inspected = sum(item.inspected or 0 for item in items)
+    totals_delivered_quantity = sum(item.delivered_quantity or 0 for item in items)
+
+    def percent(part, whole):
+        return round(part / whole * 100) if whole else 0
+
     totals = {
-        "quantity": sum(item.quantity or 0 for item in items),
-        "inspected": sum(item.inspected or 0 for item in items),
+        "quantity": totals_quantity,
+        "inspected": totals_inspected,
         "passed": sum(item.passed or 0 for item in items),
         "rejected": sum(item.rejected or 0 for item in items),
+        "total_inspected_progress_pct": percent(totals_inspected, totals_quantity),
+        "delivered_quantity": totals_delivered_quantity,
+        "delivered_passed": sum(item.delivered_passed or 0 for item in items),
+        "delivered_rejected": sum(item.delivered_rejected or 0 for item in items),
+        "total_delivered_progress_pct": percent(totals_delivered_quantity, totals_quantity),
     }
 
     return jsonify(
@@ -778,6 +907,10 @@ def production_batch_details(batch_id):
                 "passed": item.passed,
                 "rejected": item.rejected,
                 "progress_pct": item.progress_pct,
+                "delivered_quantity": item.delivered_quantity,
+                "delivered_passed": item.delivered_passed,
+                "delivered_rejected": item.delivered_rejected,
+                "delivered_pct": item.delivered_pct,
                 "unit_price": str(item.unit_price) if item.unit_price is not None else "",
             }
             for item in items

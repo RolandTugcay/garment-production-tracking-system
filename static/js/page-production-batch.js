@@ -227,15 +227,15 @@ document.addEventListener("DOMContentLoaded", () => {
                             </div>
                         </td>
                         <td class="text-center"><span class="badge green">${escapeHtml(String(item.progress_pct))}%</span></td>
-                        <td class="text-center"></td>
-                        <td class="text-center"></td>
-                        <td class="text-center"></td>
+                        <td class="text-center">${escapeHtml(String(item.delivered_quantity))}</td>
+                        <td class="text-center">${escapeHtml(String(item.delivered_passed))}</td>
+                        <td class="text-center">${escapeHtml(String(item.delivered_rejected))}</td>
                         <td>
                             <div class="progress progress-xs progress-striped active">
-                              <div class="progress-bar text-bg-success" style="width: 0%"></div>
+                              <div class="progress-bar text-bg-success" style="width: ${escapeHtml(String(item.delivered_pct))}%"></div>
                             </div>
                         </td>
-                        <td class="text-center"><span class="badge green">0%</span></td>
+                        <td class="text-center"><span class="badge green">${escapeHtml(String(item.delivered_pct))}%</span></td>
                         <td>₱${escapeHtml(item.unit_price)}</td>
                     </tr>
                 `).join("");
@@ -243,19 +243,27 @@ document.addEventListener("DOMContentLoaded", () => {
                 const totals = result.totals || {};
 
                  detailsTableBody.innerHTML += `
-                    <tr>
+                    <tr class="align-middle">
                         <td class="text-center" colspan="2"></td>
                         <td class="text-center">${escapeHtml(String(totals.quantity ?? 0))}</td>
                         <td class="text-center">${escapeHtml(String(totals.inspected ?? 0))}</td>
                         <td class="text-center">${escapeHtml(String(totals.passed ?? 0))}</td>
                         <td class="text-center">${escapeHtml(String(totals.rejected ?? 0))}</td>
-                        <td></td>
-                        <td></td>
-                        <td class="text-center"></td>
-                        <td class="text-center"></td>
-                        <td class="text-center"></td>
-                        <td></td>
-                        <td></td>
+                        <td>
+                            <div class="progress progress-xs progress-striped active">
+                              <div class="progress-bar text-bg-success" style="width: ${escapeHtml(String(totals.total_inspected_progress_pct ?? 0))}%"></div>
+                            </div>
+                        </td>
+                        <td class="text-center"><span class="badge green">${escapeHtml(String(totals.total_inspected_progress_pct ?? 0))}%</span></td>
+                        <td class="text-center">${escapeHtml(String(totals.delivered_quantity ?? 0))}</td>
+                        <td class="text-center">${escapeHtml(String(totals.delivered_passed ?? 0))}</td>
+                        <td class="text-center">${escapeHtml(String(totals.delivered_rejected ?? 0))}</td>
+                        <td>
+                            <div class="progress progress-xs progress-striped active">
+                              <div class="progress-bar text-bg-success" style="width: ${escapeHtml(String(totals.total_delivered_progress_pct ?? 0))}%"></div>
+                            </div>
+                        </td>
+                        <td class="text-center"><span class="badge green">${escapeHtml(String(totals.total_delivered_progress_pct ?? 0))}%</span></td>
                         <td></td>
                     </tr>`
             } catch (error) {
