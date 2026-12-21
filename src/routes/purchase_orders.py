@@ -30,7 +30,7 @@ def _format_datetime(dt):
     return dt.strftime("%Y-%m-%d %I:%M %p") if dt else ""
 
 
-def _build_po_row(purchase_order, customer_name, creator_name, total_qty, inspected, progress_pct, delivered, delivered_pct):
+def _build_po_row(purchase_order, customer_name, creator_name, total_qty, effective_qty, inspected, progress_pct, delivered, delivered_pct):
     """Build a single PO row dict for Tabulator JSON response."""
 
     # Days until the due date: current date - due date (negative = still open days,
@@ -48,6 +48,7 @@ def _build_po_row(purchase_order, customer_name, creator_name, total_qty, inspec
         "due_in_days": due_in_days,
         "status": purchase_order.status,
         "total_quantity": total_qty,
+        "effective_quantity": effective_qty,
         "inspected": inspected,
         "inspected_pct": progress_pct,
         "delivered": delivered,
@@ -77,7 +78,8 @@ def list_purchase_orders():
         .where(
             models.ProductionBatchQC.voided_at.is_(None),
             models.ProductionBatchQC.type == "Initial",
-            models.ProductionBatchQC.stage == "Internal",
+            # Exclude QC rows belonging to canceled batches.
+            func.lower(models.ProductionBatch.status) != "canceled",
         )
         .group_by(models.ProductionBatch.purchase_order_id)
         .cte("po_inspected")
@@ -92,6 +94,31 @@ def list_purchase_orders():
         .cte("po_item_total_qty")
     )
 
+    # Effective quantity: only item groups tied to a non-canceled production batch
+    # count (inner-join semantics). Items whose batch does not exist yet, or whose
+    # batch is canceled, are excluded. Batches are identified by the full
+    # (purchase_order_id, brand, item_code, style_name) group match.
+    po_effective_qty = (
+        select(
+            models.PurchaseOrderItem.purchase_order_id.label("purchase_order_id"),
+            func.sum(models.PurchaseOrderItem.quantity).label("effective_quantity"),
+        )
+        .join(
+            models.ProductionBatch,
+            (models.PurchaseOrderItem.purchase_order_id == models.ProductionBatch.purchase_order_id)
+            & (models.PurchaseOrderItem.brand == models.ProductionBatch.brand)
+            & (models.PurchaseOrderItem.code == models.ProductionBatch.item_code)
+            & (models.PurchaseOrderItem.style_name == models.ProductionBatch.style_name),
+        )
+        .where(
+            func.lower(models.ProductionBatch.status) != "canceled",
+        )
+        .group_by(models.PurchaseOrderItem.purchase_order_id)
+        .cte("po_effective_qty")
+    )
+
+    # Delivered quantity: only deliveries tied to item groups with a non-canceled
+    # production batch count (same inner-join semantics as effective_quantity).
     po_delivered = (
         select(
             models.PurchaseOrderDelivery.purchase_order_id.label("purchase_order_id"),
@@ -101,27 +128,42 @@ def list_purchase_orders():
             models.PurchaseOrderDeliveryItems,
             models.PurchaseOrderDelivery.id == models.PurchaseOrderDeliveryItems.purchase_order_delivery_id,
         )
+        .join(
+            models.PurchaseOrderItem,
+            models.PurchaseOrderDeliveryItems.purchase_order_item_id == models.PurchaseOrderItem.id,
+        )
+        .join(
+            models.ProductionBatch,
+            (models.PurchaseOrderItem.purchase_order_id == models.ProductionBatch.purchase_order_id)
+            & (models.PurchaseOrderItem.brand == models.ProductionBatch.brand)
+            & (models.PurchaseOrderItem.code == models.ProductionBatch.item_code)
+            & (models.PurchaseOrderItem.style_name == models.ProductionBatch.style_name),
+        )
         .where(
             models.PurchaseOrderDelivery.voided_at.is_(None),
             models.PurchaseOrderDelivery.type == "Initial",
+            func.lower(models.ProductionBatch.status) != "canceled",
         )
         .group_by(models.PurchaseOrderDelivery.purchase_order_id)
         .cte("po_delivered")
     )
 
     total_quantity = func.coalesce(po_item_total_qty.c.quantity, 0)
+    effective_quantity = func.coalesce(po_effective_qty.c.effective_quantity, 0)
     inspected = func.coalesce(po_inspected.c.inspected, 0)
     delivered = func.coalesce(po_delivered.c.delivered, 0)
 
+    # Progress denominators use the effective quantity (canceled-batch groups removed),
+    # so a PO can reach 100% after its batch is canceled. Zero-guard returns 0%.
     progress_pct = case(
         (
-            (total_quantity == 0) | (inspected == 0),
+            (effective_quantity == 0) | (inspected == 0),
             0,
         ),
         else_=cast(
             func.round(
                 cast(po_inspected.c.inspected, Numeric)
-                / po_item_total_qty.c.quantity
+                / po_effective_qty.c.effective_quantity
                 * 100
             ),
             Integer,
@@ -130,13 +172,13 @@ def list_purchase_orders():
 
     delivered_pct = case(
         (
-            (total_quantity == 0) | (delivered == 0),
+            (effective_quantity == 0) | (delivered == 0),
             0,
         ),
         else_=cast(
             func.round(
                 cast(po_delivered.c.delivered, Numeric)
-                / po_item_total_qty.c.quantity
+                / po_effective_qty.c.effective_quantity
                 * 100
             ),
             Integer,
@@ -148,6 +190,7 @@ def list_purchase_orders():
         select(
             models.PurchaseOrder,
             total_quantity.label("total_quantity"),
+            effective_quantity.label("effective_quantity"),
             inspected.label("inspected"),
             progress_pct,
             delivered.label("delivered"),
@@ -160,6 +203,10 @@ def list_purchase_orders():
         .outerjoin(
             po_item_total_qty,
             models.PurchaseOrder.id == po_item_total_qty.c.purchase_order_id,
+        )
+        .outerjoin(
+            po_effective_qty,
+            models.PurchaseOrder.id == po_effective_qty.c.purchase_order_id,
         )
         .outerjoin(
             po_inspected,
@@ -189,14 +236,15 @@ def list_purchase_orders():
     for row in db.session.execute(statement).all():
         po = row[0]  # PurchaseOrder entity
         total_qty = row[1] or 0
-        insp = row[2] or 0
-        prog_pct = row[3] or 0
-        deliv = row[4] or 0
-        deliv_pct = row[5] or 0
-        customer_name = row[6] or ""
-        creator_username = row[7] or ""
-        worker_first = row[8]
-        worker_last = row[9]
+        eff_qty = row[2] or 0
+        insp = row[3] or 0
+        prog_pct = row[4] or 0
+        deliv = row[5] or 0
+        deliv_pct = row[6] or 0
+        customer_name = row[7] or ""
+        creator_username = row[8] or ""
+        worker_first = row[9]
+        worker_last = row[10]
 
         worker_name = ""
         if worker_first or worker_last:
@@ -209,6 +257,7 @@ def list_purchase_orders():
             customer_name,
             worker_name,
             total_qty,
+            eff_qty,
             insp,
             prog_pct,
             deliv,

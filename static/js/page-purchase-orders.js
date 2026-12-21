@@ -89,6 +89,8 @@ function actionsFormatter(cell, formatterParams, onRendered) {
         btn.className = "btn btn-sm btn-outline-success btn-complete-po";
         btn.setAttribute("aria-label", `Complete purchase order ${data.po_number || data.id}`);
         btn.title = "Mark as complete";
+        btn.dataset.bsToggle = "modal";
+        btn.dataset.bsTarget = "#modal-complete-purchase-order";
         btn.dataset.purchaseOrderId = data.id;
         btn.dataset.purchaseOrderNumber = data.po_number || "";
         btn.dataset.completeUrl = "";
@@ -391,6 +393,17 @@ document.addEventListener("DOMContentLoaded", function () {
                 headerFilterLiveFilter: false, // prevents Tabulator from re-rendering custom DOM on keystrokes
                 hozAlign: "left",
                 width: 110,
+            },
+            {
+                title: "Effective Qty",
+                field: "effective_quantity",
+                sorter: "number",
+                headerFilter: createComparisonHeaderFilter,
+                headerFilterFunc: comparisonFilterFunc,
+                headerFilterParams: { placeholder: "" },
+                headerFilterLiveFilter: false, // prevents Tabulator from re-rendering custom DOM on keystrokes
+                hozAlign: "left",
+                width: 130,
             },
             {
                 title: "Inspected",

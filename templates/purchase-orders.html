@@ -209,6 +209,84 @@
                 </div>
                 <!--end::Delete Modal-->
 
+                <!--begin::Complete Modal-->
+                <div class="modal fade" id="modal-complete-purchase-order"
+                    tabindex="-1"
+                    aria-labelledby="modal-complete-purchase-order-label" aria-hidden="true">
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <form id="form-complete-purchase-order"
+                                action="#"
+                                method="post">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <div class="modal-header">
+                                    <h5 class="modal-title fs-6" id="modal-complete-purchase-order-label">Mark purchase order as complete?</h5>
+                                    <button
+                                    type="button"
+                                    class="btn-close"
+                                    data-bs-dismiss="modal"
+                                    aria-label="Close"
+                                    ></button>
+                                </div>
+                                <div class="modal-body" fs-7>
+                                    <div class="alert alert-warning" role="alert">
+										WARNING:<br><br>Deliveries with active rejections exist.<br><br>Proceed anyway?
+									</div>
+									<div class="complete-po-summary pt-2">
+										<table id="complete-po-summary-table">
+                                            <tr>
+                                                <td>
+                                                <small>PO Number:</small>
+                                                </td>
+                                                <td>
+                                                <strong>[po_number]</strong>
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td>
+                                                <small>Cusomer:</small>
+                                                </td>
+                                                <td>
+                                                <strong>[customer_name]</strong>
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td>
+                                                <small>Quantity:</small>
+                                                </td>
+                                                <td>
+                                                <strong>[ordered_quantity]</strong>
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td>
+                                                <small>Delivered:</small>
+                                                </td>
+                                                <td>
+                                                <strong>[delivered_quantity]</strong>
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td>
+                                                <small>Active Rejections:</small>
+                                                </td>
+                                                <td>
+                                                <strong>[active_rejections_quantity]</strong>
+                                                </td>
+                                            </tr>
+                                        </table>
+									</div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-primary">Confirm</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                <!--end::Complete Modal-->
+
             </div>
             <!--end::Container-->
         </div>
