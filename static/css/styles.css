@@ -864,3 +864,12 @@ color: #999;
     transform: rotate(90deg);
     transition: transform 0.15s ease;
 }
+
+.complete-po-summary small{
+    font-size: 0.875rem;
+    color: var(--muted-alt);
+}
+
+.complete-po-summary strong{
+    font-size: 0.875rem;
+}
