@@ -18,9 +18,6 @@ venv/
 # Storage
 storage/attachments/
 
-#Project Context
-PROJECT_CONTEXT.md
-
 #migrations
 migrations/
 
