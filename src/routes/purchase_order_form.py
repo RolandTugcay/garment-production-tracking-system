@@ -48,10 +48,10 @@ def parse_dashed_code(value: str | None, delimiter: str = "-") -> tuple[str, str
 # Status groups controlling what may be changed on a purchase order:
 # - full edit (header, attachments, line items, cancel): Drafted, Received, Planned, Sampling
 # - partial edit (attachments, notes, cancel only):      In-production
-# - locked (read-only, no save or cancel):               Canceled, Partially Completed, Completed
+# - locked (read-only, no save or cancel):               Canceled, Completed
 PO_FULL_EDIT_STATUSES = ("drafted", "received", "planned", "sampling",)
 PO_PARTIAL_EDIT_STATUSES = ("in-production",)
-PO_LOCKED_STATUSES = ("canceled", "partially completed", "completed")
+PO_LOCKED_STATUSES = ("canceled", "completed")
 
 
 def get_purchase_order_status_group(purchase_order):

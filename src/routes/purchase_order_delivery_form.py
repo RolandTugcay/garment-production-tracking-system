@@ -97,13 +97,24 @@ def new_delivery(purchase_order_id):
     )
 
     # Net rejected = initial_rejected - (reinspection_qty - reinspection_rejected) + reinspection_rejected
+    # = initial_rejected - reinspection_qty + 2 * reinspection_rejected
+    #
+    # Explanation:
+    # - initial_rejected: items that failed initial inspection
+    # - reinspection_qty: total items rechecked (includes re-reinspections)
+    # - reinspection_rejected: new failures found during recheck
+    # - passed_reinspection = reinspection_qty - reinspection_rejected (items that passed, resolving parent rejections)
+    # - new_rejections = reinspection_rejected (add to net rejected)
+    # - net = initial_rejected - passed_reinspection + new_rejections
+    #       = initial_rejected - (reinspection_qty - reinspection_rejected) + reinspection_rejected
+    #       = initial_rejected - reinspection_qty + 2 * reinspection_rejected
     rejected = (
         db.select(
             func.coalesce(initial_rejected.c.purchase_order_item_id, reinspection.c.purchase_order_item_id).label("purchase_order_item_id"),
             (
                 func.coalesce(initial_rejected.c.quantity_rejected, 0)
                 - func.coalesce(reinspection.c.reinspection_qty, 0)
-                + func.coalesce(reinspection.c.reinspection_rejected, 0)
+                + 2 * func.coalesce(reinspection.c.reinspection_rejected, 0)
             ).label("quantity_rejected"),
         )
         .select_from(initial_rejected)
@@ -134,10 +145,12 @@ def new_delivery(purchase_order_id):
     qty_inspected = func.coalesce(inspected.c.quantity_inspected, 0).label("quantity_inspected")
     qty_rejected = func.coalesce(rejected.c.quantity_rejected, 0).label("quantity_rejected")
     qty_delivered = func.coalesce(initial_delivered.c.quantity_delivered, 0).label("quantity_delivered")
-    qty_available = (
+    # Clamp at 0: available quantity cannot be negative for delivery purposes
+    qty_available = func.greatest(
         func.coalesce(inspected.c.quantity_inspected, 0)
         - func.coalesce(rejected.c.quantity_rejected, 0)
-        - func.coalesce(initial_delivered.c.quantity_delivered, 0)
+        - func.coalesce(initial_delivered.c.quantity_delivered, 0),
+        0,
     ).label("quantity_available")
 
     statement = (
@@ -317,13 +330,24 @@ def save_delivery(purchase_order_id):
     )
 
     # Net rejected = initial_rejected - (reinspection_qty - reinspection_rejected) + reinspection_rejected
+    # = initial_rejected - reinspection_qty + 2 * reinspection_rejected
+    #
+    # Explanation:
+    # - initial_rejected: items that failed initial inspection
+    # - reinspection_qty: total items rechecked (includes re-reinspections)
+    # - reinspection_rejected: new failures found during recheck
+    # - passed_reinspection = reinspection_qty - reinspection_rejected (items that passed, resolving parent rejections)
+    # - new_rejections = reinspection_rejected (add to net rejected)
+    # - net = initial_rejected - passed_reinspection + new_rejections
+    #       = initial_rejected - (reinspection_qty - reinspection_rejected) + reinspection_rejected
+    #       = initial_rejected - reinspection_qty + 2 * reinspection_rejected
     rejected = (
         db.select(
             func.coalesce(initial_rejected.c.purchase_order_item_id, reinspection.c.purchase_order_item_id).label("purchase_order_item_id"),
             (
                 func.coalesce(initial_rejected.c.quantity_rejected, 0)
                 - func.coalesce(reinspection.c.reinspection_qty, 0)
-                + func.coalesce(reinspection.c.reinspection_rejected, 0)
+                + 2 * func.coalesce(reinspection.c.reinspection_rejected, 0)
             ).label("quantity_rejected"),
         )
         .select_from(initial_rejected)
@@ -354,10 +378,11 @@ def save_delivery(purchase_order_id):
     qty_available_stmt = (
         db.select(
             models.PurchaseOrderItem.id,
-            (
+            func.greatest(
                 func.coalesce(inspected.c.quantity_inspected, 0)
                 - func.coalesce(rejected.c.quantity_rejected, 0)
-                - func.coalesce(initial_delivered.c.quantity_delivered, 0)
+                - func.coalesce(initial_delivered.c.quantity_delivered, 0),
+                0,
             ).label("quantity_available")
         )
         .outerjoin(
@@ -985,13 +1010,24 @@ def initialize_form(delivery_id):
     )
 
     # Net rejected = initial_rejected - (reinspection_qty - reinspection_rejected) + reinspection_rejected
+    # = initial_rejected - reinspection_qty + 2 * reinspection_rejected
+    #
+    # Explanation:
+    # - initial_rejected: items that failed initial inspection
+    # - reinspection_qty: total items rechecked (includes re-reinspections)
+    # - reinspection_rejected: new failures found during recheck
+    # - passed_reinspection = reinspection_qty - reinspection_rejected (items that passed, resolving parent rejections)
+    # - new_rejections = reinspection_rejected (add to net rejected)
+    # - net = initial_rejected - passed_reinspection + new_rejections
+    #       = initial_rejected - (reinspection_qty - reinspection_rejected) + reinspection_rejected
+    #       = initial_rejected - reinspection_qty + 2 * reinspection_rejected
     rejected = (
         db.select(
             func.coalesce(initial_rejected.c.purchase_order_item_id, reinspection.c.purchase_order_item_id).label("purchase_order_item_id"),
             (
                 func.coalesce(initial_rejected.c.quantity_rejected, 0)
                 - func.coalesce(reinspection.c.reinspection_qty, 0)
-                + func.coalesce(reinspection.c.reinspection_rejected, 0)
+                + 2 * func.coalesce(reinspection.c.reinspection_rejected, 0)
             ).label("quantity_rejected"),
         )
         .select_from(initial_rejected)
@@ -1022,10 +1058,12 @@ def initialize_form(delivery_id):
     qty_inspected = func.coalesce(inspected.c.quantity_inspected, 0).label("quantity_inspected")
     qty_rejected = func.coalesce(rejected.c.quantity_rejected, 0).label("quantity_rejected")
     qty_delivered = func.coalesce(initial_delivered.c.quantity_delivered, 0).label("quantity_delivered")
-    qty_available = (
+    # Clamp at 0: available quantity cannot be negative for delivery purposes
+    qty_available = func.greatest(
         func.coalesce(inspected.c.quantity_inspected, 0)
         - func.coalesce(rejected.c.quantity_rejected, 0)
-        - func.coalesce(initial_delivered.c.quantity_delivered, 0)
+        - func.coalesce(initial_delivered.c.quantity_delivered, 0),
+        0,
     ).label("quantity_available")
 
     statement = (
