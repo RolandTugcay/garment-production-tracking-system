@@ -355,6 +355,24 @@ def production_batch_create_form():
             return jsonify(error="No production batches were selected."), 400
         return redirect(url_for("production_batch.list_production_batch"))
 
+    # The browser sends the ids as JSON strings (hidden input values).
+    # psycopg 3 sends str parameters as text and PostgreSQL refuses to
+    # store text in an integer column, so convert them to int up front.
+    try:
+        normalized_rows = [
+            {
+                **row,
+                "purchase_order_id": int(row["purchase_order_id"]),
+                "garment_type_id": int(row["garment_type_id"]),
+            }
+            for row in batch_data
+        ]
+    except (KeyError, TypeError, ValueError):
+        if wants_json:
+            return jsonify(error="Invalid production batch data."), 400
+        flash("Production batch can't be created. Try again.", "danger")
+        return redirect(url_for("production_batch.list_production_batch"))
+
     try:
         batch_items = [
             models.ProductionBatch(
@@ -366,7 +384,7 @@ def production_batch_create_form():
                 style_name=row['style_name'],
                 status='Planned'
             )
-            for row in batch_data
+            for row in normalized_rows
         ]
 
         db.session.add_all(batch_items)
@@ -422,8 +440,9 @@ def production_batch_create_form():
             ), 201
         return redirect(url_for("production_batch.list_production_batch"))
 
-    except IntegrityError:
+    except IntegrityError as e:
         db.session.rollback()
+        current_app.logger.exception("IntegrityError creating production batch")
 
         flash("Production batch can't be created. Try again.", "danger")
         if wants_json:
