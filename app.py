@@ -27,6 +27,7 @@ db.init_app(app)
 login_manager.init_app(app)
 csrf = CSRFProtect(app)
 
+app.register_blueprint(routes.dashboard_bp)
 app.register_blueprint(routes.worker_classes_bp)
 app.register_blueprint(routes.workers_bp)
 app.register_blueprint(routes.users_bp)
@@ -79,7 +80,7 @@ def inject_navbar_profile():
 @app.route("/", methods=["GET", "POST"])
 def index():
     if current_user.is_authenticated:
-        return redirect(url_for("dashboard"))
+        return redirect(url_for("dashboard.dashboard"))
 
     if request.method == "POST":
         username = (request.form.get("username") or "").strip()
@@ -89,7 +90,7 @@ def index():
 
         if user and user.check_password(password):
             login_user(user)
-            return redirect(url_for("dashboard"))
+            return redirect(url_for("dashboard.dashboard"))
 
         flash("Invalid username or password.", "danger")
 
@@ -136,32 +137,32 @@ def change_password():
 
     if not old_password or not new_password:
         flash("Old password and new password are required.", "danger")
-        return redirect(url_for("dashboard"))
+        return redirect(url_for("dashboard.dashboard"))
 
     if new_password and len(new_password) < 8:
         flash("New password must be at least 8 characters.", "danger")
-        return redirect(url_for("dashboard"))
+        return redirect(url_for("dashboard.dashboard"))
 
     if not is_valid_password:
         flash("Old password is incorrect.", "danger")
-        return redirect(url_for("dashboard"))
+        return redirect(url_for("dashboard.dashboard"))
 
     else:
         if old_password == new_password:
             flash("No changes were made.", "info")
-            return redirect(url_for("dashboard"))
+            return redirect(url_for("dashboard.dashboard"))
         else:
             try:
                 current_user.set_password(new_password)
                 db.session.commit()
 
                 flash("Password changed successfully.", "success")
-                return redirect(url_for("dashboard"))
+                return redirect(url_for("dashboard.dashboard"))
             except Exception as e:
                 db.session.rollback()
                 app.logger.error(f"Error changing password: {e}")
                 flash("An error occurred while changing the password. Please try again.", "danger")
-                return redirect(url_for("dashboard"))
+                return redirect(url_for("dashboard.dashboard"))
         
 
 #=========================== /HEALTH/DB ===========================
@@ -175,12 +176,6 @@ def check_database():
     except Exception:
         app.logger.exception("Database health failed")
         return jsonify(status="error", message="Database connection failed"), 503
-
-@app.get("/dashboard")
-@login_required
-def dashboard():
-    return render_template("dashboard.html")
-
 
 if __name__ == "__main__":
     app.run(debug=True)
