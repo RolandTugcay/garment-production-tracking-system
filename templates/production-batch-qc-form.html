@@ -58,9 +58,11 @@
 
                         <!--begin::Card-->
                         <div class="form-container">
+                            {% set can_add_rejections = inspection and current_user.is_authenticated and current_user.id == inspection.inspected_by_user_id and inspection.reinspection_qc_id is none and inspection.voided_at is none %}
                             <form action="{{ url_for('production_batch_qc_form.save_reinspection', inspection_id=reinspection.parent.id) if reinspect_mode else url_for('production_batch_qc_form.save_new_inspection', production_batch_id=batch.id) }}"
                                method="POST"
                                enctype="multipart/form-data"
+                               {% if can_add_rejections %}data-add-rejections-url="{{ url_for('production_batch_qc_form.add_rejections', inspection_id=inspection.id) }}"{% endif %}
                             >
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input type="hidden" id="production-batch-id" name="production_batch_id" value="{{ batch.id }}">
@@ -200,7 +202,11 @@
 
                                     <!--begin::Rejections-->
                                     <div class="po-add-item-button">
-                                        <button type="button" class="btn btn-sm btn-outline-success mb-2" id="btn-add-rejection" disabled {% if inspection %}hidden{% endif %}>+ Add rejection</button>
+                                        <button type="button" class="btn btn-sm btn-outline-success mb-2" id="btn-add-rejection" disabled
+                                            {% if not inspection and not reinspect_mode %}{% elif can_add_rejections %}{% else %} hidden{% endif %}
+                                            data-can-add-rejections="{{ 'true' if can_add_rejections else 'false' }}">
+                                            + Add rejection
+                                        </button>
                                     </div>
                                     <div class="po-table-wrapper">
                                         <table id="rejections-table" name="rejections_table">
@@ -279,15 +285,28 @@
                                                     <td class="text-end">
                                                         <div style="display: inline-flex; align-items: center; gap: 0.1rem; flex-wrap: nowrap;">
                                                             {% if inspection %}
-                                                            {# Inspection saved: role-aware void button.
-                                                               Role "User":    requests a void on their own inspections only
-                                                                               (disabled for other users' inspections and once the
-                                                                               inspection has a re-inspection; hidden once requested).
-                                                               Role "Manager": on own inspections with no pending request: direct void.
-                                                                               on other users' inspections with pending request: approve/reject.
-                                                                               on own inspections with pending request: approve/reject.
-                                                                               on already-voided: shows "Voided" badge.
-                                                                               otherwise: hidden. #}
+                                                            {# Inspection saved: role-aware void button for existing DB rows.
+                                                               For new local rows in add-rejections mode (rejection is none), show Save/Remove. #}
+                                                            {% set is_new_local_row = rejection is none %}
+                                                            {% set in_add_rejections_mode = can_add_rejections and is_new_local_row %}
+                                                            {% if in_add_rejections_mode %}
+                                                            {# New row in add-rejections mode: Save/Remove buttons #}
+                                                            <button type="button"
+                                                                class="btn btn-sm btn-outline-success"
+                                                                title="Save"
+                                                                data-row-save
+                                                                disabled
+                                                            >
+                                                            <i class="bi bi-check"></i></button>
+                                                            <button type="button"
+                                                                class="btn btn-sm btn-outline-danger"
+                                                                title="Remove"
+                                                                data-row-remove
+                                                                disabled
+                                                            >
+                                                            <i class="bi bi-x"></i></button>
+                                                            {% else %}
+                                                            {# Existing DB row: role-aware void button #}
                                                             {% set rej_voided = rejection and rejection.voided_at %}
                                                             {% set rej_requested = rejection and rejection.void_request_by_user_id %}
                                                             {% set own_inspection = inspection.inspected_by_user_id == current_user.id %}
@@ -309,7 +328,7 @@
                                                                     data-void-mode="approve"
                                                                     data-void-request-reason="{{ (rejection.void_request_reason or '') if rejection else '' }}"
                                                                     data-void-requested-by="{% if rejection and rejection.void_request_by_user_id %}{% if row.void_request_by_first_name %}{{ row.void_request_by_first_name }} {{ row.void_request_by_last_name }}{% else %}{{ row.void_request_username }}{% endif %}{% endif %}"
-                                                                    data-void-requested-at="{{ rejection.void_requested_at.strftime('%Y-%m-%d %I:%M %p') if rejection and rejection.void_requested_at else '' }}"
+                                                                    data-void-requested-at="{{ rejection.void_requested_at.strftime('%Y-%m-%d %I:%M %p') if rejection and rejection.voided_at else '' }}"
                                                                 >
                                                                 Void</button>
                                                                 {% elif own_inspection and not reinspected %}
@@ -333,13 +352,22 @@
                                                                 Void</button>
                                                                 {% endif %}
                                                             {% else %}
-                                                                {% if rej_voided or rej_requested %}
-                                                                <button type="button"
-                                                                    name="btn_voided"
-                                                                    class="btn btn-sm btn-outline-secondary"
-                                                                    disabled
-                                                                    {% if not rej_voided %}hidden{% endif %}
-                                                                >Voided</button>
+                                                                {% if rej_requested or rej_voided %}
+                                                                    {% if rej_requested %}
+                                                                    <button type="button"
+                                                                        name="btn_voided"
+                                                                        class="btn btn-sm btn-outline-warning"
+                                                                        disabled
+                                                                        {% if not rej_requested %}hidden{% endif %}
+                                                                    >Pending</button>
+                                                                    {% elif rej_voided %}
+                                                                    <button type="button"
+                                                                        name="btn_voided"
+                                                                        class="btn btn-sm btn-outline-secondary"
+                                                                        disabled
+                                                                        {% if not rej_voided %}hidden{% endif %}
+                                                                    >Voided</button>
+                                                                    {% endif %}
                                                                 {% elif not own_inspection or reinspected %}
                                                                 <button type="button"
                                                                     class="btn btn-sm btn-outline-danger"
@@ -361,6 +389,7 @@
                                                                 >
                                                                 Void</button>
                                                                 {% endif %}
+                                                            {% endif %}
                                                             {% endif %}
                                                             {% else %}
                                                             {# Inspection not saved: per-row edit and delete #}
@@ -488,6 +517,91 @@
                                                     </td>
                                                 </tr>
                                                 {% endfor %}
+                                                {# Hidden template row for cloning new local rows in add-rejections mode.
+                                                   This row has Save/Remove buttons and a clean jobs panel,
+                                                   so it doesn't inherit the void button from existing DB rows. #}
+                                                {% if can_add_rejections %}
+                                                <tr data-row-saved="false" hidden id="rejection-template-row">
+                                                    <td style="width: 150px;">
+                                                        <input type="text" class="form-control fs-7" name="rejection_code" value="" disabled readonly>
+                                                    </td>
+                                                    <td style="width: 100px;">
+                                                        <input type="hidden" name="rejection_id" value="">
+                                                        <input type="hidden" name="rejection_jobs_json" value="">
+                                                        <button type="button"
+                                                            class="btn btn-sm btn-outline-secondary job-toggle"
+                                                            data-jobs-toggle
+                                                            aria-expanded="false"
+                                                            style="width: 100%;"
+                                                            disabled
+                                                        ><span data-jobs-count>0</span>
+                                                        job(s) <i class="bi bi-chevron-double-right"></i>
+                                                    </button>
+                                                    </td>
+                                                    <td style="width: 100px;">
+                                                        <input type="number" class="form-control fs-7" name="rejection_quantity" min="1" step="1" value="">
+                                                    </td>
+                                                    <td style="width: 250px;">
+                                                        <textarea class="form-control fs-7"
+                                                        name="rejection_notes"
+                                                        style="height: 2.25rem; min-height: 2.25rem;"
+                                                        maxlength="255"
+                                                        ></textarea>
+                                                    </td>
+                                                    <td style="width: 150px;">
+                                                        <input type="text" class="form-control fs-7" name="rejection_void_request_by" value="" disabled readonly>
+                                                    </td>
+                                                    <td style="width: 150px;">
+                                                        <input type="text" class="form-control fs-7" name="rejection_void_requested_at" value="" disabled readonly>
+                                                        <input type="hidden" name="rejection_void_request_by_user_id" value="">
+                                                    </td>
+                                                    <td style="width: 150px;">
+                                                        <input type="text" class="form-control fs-7" name="rejection_voided_by" value="" disabled readonly>
+                                                    </td>
+                                                    <td style="width: 150px;">
+                                                        <input type="text" class="form-control fs-7" name="rejection_voided_at" value="" disabled readonly>
+                                                        <input type="hidden" name="rejection_void_request_by_user_id" value="">
+                                                    </td>
+                                                    <td style="width: 200px;">
+                                                        <textarea class="form-control fs-7"
+                                                        name="rejection_void_reason"
+                                                        style="height: 2.25rem; min-height: 2.25rem;"
+                                                        disabled
+                                                        readonly
+                                                        ></textarea>
+                                                    </td>
+                                                    <td class="text-end">
+                                                        <div style="display: inline-flex; align-items: center; gap: 0.1rem; flex-wrap: nowrap;">
+                                                            <button type="button"
+                                                                class="btn btn-sm btn-outline-success"
+                                                                title="Save"
+                                                                data-row-save
+                                                                disabled
+                                                            >
+                                                            <i class="bi bi-check"></i></button>
+                                                            <button type="button"
+                                                                class="btn btn-sm btn-outline-danger"
+                                                                title="Remove"
+                                                                data-row-remove
+                                                                disabled
+                                                            >
+                                                            <i class="bi bi-x"></i></button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                                <tr data-jobs-row hidden id="rejection-template-jobs-row">
+                                                    <td colspan="9" style="background: var(--bs-tertiary-bg); border-top: 0;">
+                                                        <div class="p-2" data-jobs-panel>
+                                                            <div class="fs-7 fw-semibold mb-2">Job assignments</div>
+                                                            <button type="button"
+                                                                class="btn btn-sm btn-outline-success"
+                                                                data-jobs-add
+                                                                hidden
+                                                            >+ Add job assignment</button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                                {% endif %}
                                             </tbody>
                                         </table>
                                     </div>
@@ -521,6 +635,8 @@
                                         >Back</a>
                                         {% if not inspection %}
                                         <button type="button" id="btn-save-inspection" class="btn btn-primary" title="Save inspection">Save</button>
+                                        {% elif can_add_rejections %}
+                                        <button type="button" id="btn-save-rejections" class="btn btn-primary" title="Save added rejections">Save Rejections</button>
                                         {% endif %}
                                     </div>
                                 </div>
@@ -559,6 +675,41 @@
                                     </div>
                                 </div>
                                 <!--end::Save Inspection Confirm-->
+
+                                {% if can_add_rejections %}
+                                <!--begin::Save Added Rejections Confirm-->
+                                <div class="modal fade"
+                                    id="modal-save-rejections"
+                                    tabindex="-1"
+                                    aria-labelledby="modal-save-rejections-label"
+                                    aria-hidden="true"
+                                >
+                                    <div class="modal-dialog">
+                                        <div class="modal-content">
+                                            <div class="modal-header">
+                                                <h5 class="modal-title fs-6" id="modal-save-rejections-label">
+                                                    Save added rejections?
+                                                </h5>
+                                                <button type="button"
+                                                        class="btn-close"
+                                                        data-bs-dismiss="modal"
+                                                        aria-label="Close">
+                                                </button>
+                                            </div>
+                                            <div class="modal-body fs-7">
+                                                <span>
+                                                    Click <b>Save</b> to add the new rejections and job assignments to this inspection.
+                                                </span>
+                                            </div>
+                                            <div class="modal-footer">
+                                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                                <button type="submit" class="btn btn-primary" id="btn-confirm-save-rejections" name="save_rejections" value="1">Save</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <!--end::Save Added Rejections Confirm-->
+                                {% endif %}
                             </form>
                             <!-- end::Form -->
                         </div>

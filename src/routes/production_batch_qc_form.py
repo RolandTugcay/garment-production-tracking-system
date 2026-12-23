@@ -957,6 +957,142 @@ def save_reinspection(inspection_id):
         return respond_save_failure(f"Could not save the reinspection: {error}", form_url)
 
 
+#=========================== ADD REJECTIONS TO EXISTING INSPECTION ===========================
+@production_batch_qc_form_bp.post(
+    "/inspections/<int:inspection_id>/add-rejections"
+)
+@login_required
+def add_rejections(inspection_id):
+    """Inspector-only: append new rejections (with job assignments) to a saved,
+    not-yet-reinspected inspection. Validates quantity cap and ownership."""
+    inspection = db.session.get(models.ProductionBatchQC, inspection_id)
+    if inspection is None:
+        abort(404)
+
+    # Only the inspector can add rejections to their own inspection.
+    if inspection.inspected_by_user_id != current_user.id:
+        if request.headers.get("X-Requested-With") == "fetch":
+            return jsonify({"ok": False, "message": "You can only add rejections to your own inspections."}), 403
+        flash("You can only add rejections to your own inspections.", "danger")
+        return redirect(url_for("production_batch_qc_form.initialize_form", inspection_id=inspection_id))
+
+    # Inspection must not have been re-inspected yet.
+    if inspection.reinspection_qc_id is not None:
+        form_url = url_for("production_batch_qc_form.initialize_form", inspection_id=inspection_id)
+        if request.headers.get("X-Requested-With") == "fetch":
+            return jsonify({"ok": False, "message": "This inspection has already been re-inspected; no further rejections can be added."}), 400
+        flash("This inspection has already been re-inspected; no further rejections can be added.", "danger")
+        return redirect(form_url)
+
+    # Also prevent adding if inspection is voided (though voiding stays unchanged).
+    if inspection.voided_at is not None:
+        form_url = url_for("production_batch_qc_form.initialize_form", inspection_id=inspection_id)
+        if request.headers.get("X-Requested-With") == "fetch":
+            return jsonify({"ok": False, "message": "A voided inspection cannot have rejections added."}), 400
+        flash("A voided inspection cannot have rejections added.", "danger")
+        return redirect(form_url)
+
+    batch = db.session.get(models.ProductionBatch, inspection.production_batch_id)
+    if batch is None:
+        abort(404)
+
+    form_url = url_for("production_batch_qc_form.initialize_form", inspection_id=inspection_id)
+
+    # Parse and validate submitted rejections payload.
+    validated_rejections, rejection_error = validate_rejections_payload(batch)
+    if rejection_error is not None:
+        if request.headers.get("X-Requested-With") == "fetch":
+            return jsonify({"ok": False, "message": rejection_error}), 400
+        return respond_save_failure(rejection_error, form_url)
+
+    # Quantity cap: total new rejections cannot exceed remaining open quantity.
+    open_rejected = get_open_rejected_quantity(inspection.id)
+    available = inspection.quantity - open_rejected
+    total_new = sum(r["quantity"] for r in validated_rejections)
+    if total_new > available:
+        msg = f"The total rejected quantity cannot exceed the available quantity ({available})."
+        if request.headers.get("X-Requested-With") == "fetch":
+            return jsonify({"ok": False, "message": msg}), 400
+        return respond_save_failure(msg, form_url)
+
+    # Insert as a single transaction.
+    new_rejections = []
+    new_rejection_jobs = []
+    for rejection_data in validated_rejections:
+        rejection = models.ProductionBatchQCRejections(
+            production_batch_qc_id=inspection.id,
+            quantity=rejection_data["quantity"],
+            notes=rejection_data["notes"],
+        )
+        new_rejections.append(rejection)
+        for job_data in rejection_data["jobs"]:
+            new_rejection_jobs.append(models.ProductionBatchQCRejectionJobs(
+                rejection=rejection,
+                worker_id=job_data["worker_id"],
+                garment_job_id=job_data["garment_job_id"],
+                reason=job_data["reason"],
+            ))
+    db.session.add_all(new_rejections)
+    db.session.flush()  # assigns each rejection.id
+
+    for rejection in new_rejections:
+        rejection.code = build_rejection_code(rejection.id)
+
+    if new_rejection_jobs:
+        db.session.add_all(new_rejection_jobs)
+
+    try:
+        write_audit_log(
+            db=db,
+            record=inspection,
+            action="UPDATE",
+            old_values=snapshot_record(inspection),
+            new_values=snapshot_record(inspection),
+            change_summary=f"Added {len(new_rejections)} rejection(s) to inspection {inspection.code}",
+        )
+        for rejection in new_rejections:
+            write_audit_log(
+                db=db,
+                record=rejection,
+                action="CREATE",
+                old_values=None,
+                new_values=snapshot_record(rejection),
+                change_summary=f"Rejection {rejection.code} added to inspection {inspection.code}",
+            )
+        for rejection_job in new_rejection_jobs:
+            write_audit_log(
+                db=db,
+                record=rejection_job,
+                action="CREATE",
+                old_values=None,
+                new_values=snapshot_record(rejection_job),
+                change_summary=f"Job assignment added to rejection {rejection_job.rejection.code}",
+            )
+        db.session.commit()
+
+        if request.headers.get("X-Requested-With") == "fetch":
+            return jsonify({
+                "ok": True,
+                "message": f"Added {len(new_rejections)} rejection(s) successfully.",
+                "redirect_url": url_for("production_batch_qc_form.initialize_form", inspection_id=inspection.id)
+            })
+        flash(f"Added {len(new_rejections)} rejection(s) successfully.", "success")
+        return redirect(url_for("production_batch_qc_form.initialize_form", inspection_id=inspection.id))
+
+    except IntegrityError as error:
+        db.session.rollback()
+        current_app.logger.exception("Integrity error adding rejections to inspection %s", inspection_id)
+        if request.headers.get("X-Requested-With") == "fetch":
+            return jsonify({"ok": False, "message": "Could not add rejections because a database constraint was violated."}), 400
+        return respond_save_failure("Could not add rejections because a database constraint was violated.", form_url)
+    except Exception as error:
+        db.session.rollback()
+        current_app.logger.exception("Failed to add rejections to inspection %s: %s", inspection_id, error)
+        if request.headers.get("X-Requested-With") == "fetch":
+            return jsonify({"ok": False, "message": f"Could not add rejections: {error}"}), 400
+        return respond_save_failure(f"Could not add rejections: {error}", form_url)
+
+
 #=========================== VOID REJECTION: REQUEST (ROLE "USER") / DIRECT VOID (MANAGER OWN) ===========================
 @production_batch_qc_form_bp.post(
     "/inspections/<int:inspection_id>/rejections/<int:rejection_id>/request-void"

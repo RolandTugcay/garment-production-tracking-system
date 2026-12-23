@@ -173,9 +173,16 @@
     }
 
     const getRows = () =>
-        Array.from(rejectionsBody.querySelectorAll("tr[data-row-saved]"));
+        Array.from(rejectionsBody.querySelectorAll("tr[data-row-saved]:not(#rejection-template-row)"));
     const getRowField = (row, name) => row.querySelector(`[name="${name}"]`);
     let currentRow = getRows().at(-1) || null;
+
+    // Detect "add rejections to saved inspection" mode: inspection is saved,
+    // inspector owns it, not yet re-inspected. In this mode we allow adding
+    // new rejection rows (staged locally) while keeping existing rows locked.
+    const addRejectionsMode =
+        inspectionSaved &&
+        document.getElementById("btn-save-rejections") !== null;
 
     // A row is complete when the quantity is filled in. Job assignments
     // (worker + job + reason) are optional lines managed in the panel.
@@ -242,10 +249,14 @@
             const row = jobsRow?.previousElementSibling;
             // Disable if no row exists.
             if (!row) return;
-            // Disable if inspection inputs are not yet filled.
-            const poSelected = poItemSelect.selectedOptions[0] && poItemSelect.selectedOptions[0].value !== "";
-            const qtyEntered = quantityInput.value.trim() !== "";
-            if (!poSelected || !qtyEntered) return;
+            // In addRejectionsMode, inspection inputs are locked but we already
+            // validated them when the inspection was originally saved.
+            // Allow adding job assignments if inspection is saved OR inputs are filled.
+            if (!addRejectionsMode) {
+                const poSelected = poItemSelect.selectedOptions[0] && poItemSelect.selectedOptions[0].value !== "";
+                const qtyEntered = quantityInput.value.trim() !== "";
+                if (!poSelected || !qtyEntered) return;
+            }
             // Also disable if the rejection row quantity is 0 or empty.
             const rejQtyInput = row.querySelector("input[name='rejection_quantity']");
             const rejQty = rejQtyInput?.value?.trim();
@@ -277,7 +288,8 @@
             const row = jobsRow?.previousElementSibling;
             // Assignments can be removed until the inspection is saved in the
             // database; a locally-saved row is still editable.
-            if (inspectionSaved) return;
+            // In addRejectionsMode, locally-saved rows remain editable.
+            if (inspectionSaved && !addRejectionsMode) return;
             line?.remove();
             if (row) refreshJobsChip(row);
         }
@@ -315,8 +327,8 @@
             const saveButton = row.querySelector("[data-row-save]");
             const removeButton = row.querySelector("[data-row-remove]");
 
-            if (inspectionSaved) {
-                // Persisted rejections: only void is available, fields locked.
+            if (inspectionSaved && !addRejectionsMode) {
+                // Persisted rejections (view mode, no additions): only void is available, fields locked.
                 // Job assignment read-only lines keep their void buttons.
                 row.querySelectorAll("select, input:not([name='rejection_id']):not([name='rejection_jobs_json'])").forEach((field) => {
                     field.disabled = true;
@@ -334,6 +346,47 @@
                 const alreadyVoided = row.querySelector("input[name='rejection_voided_at']")?.value?.trim() !== "";
                 if (voidButton && !voidButton.disabled) {
                     voidButton.disabled = !saved || alreadyVoided;
+                }
+            } else if (addRejectionsMode) {
+                // Add-rejections mode: existing saved rows (from DB) stay locked with void;
+                // newly added rows (rowSaved=false) are editable with save/remove.
+                if (saved) {
+                    // DB-saved row: lock fields, enable jobs toggle, keep void button
+                    row.querySelectorAll("select, input:not([name='rejection_id']):not([name='rejection_jobs_json'])").forEach((field) => {
+                        field.disabled = true;
+                    });
+                    const jobsToggle = row.querySelector("[data-jobs-toggle]");
+                    if (jobsToggle) {
+                        jobsToggle.disabled = false;
+                    }
+                    const alreadyVoided = row.querySelector("input[name='rejection_voided_at']")?.value?.trim() !== "";
+                    if (voidButton && !voidButton.disabled) {
+                        voidButton.disabled = !saved || alreadyVoided;
+                    }
+                    if (saveButton) saveButton.disabled = true;
+                    if (removeButton) removeButton.disabled = true;
+                } else {
+                    // Locally added row: editable (quantity, notes, jobs panel)
+                    row.querySelectorAll(
+                        "select, input:not([name='rejection_id']):not([name='rejection_code']):not([name='rejection_void_request_by']):not([name='rejection_void_requested_at']):not([name='rejection_voided_by']):not([name='rejection_voided_at']):not([name='rejection_void_reason']):not([name='rejection_jobs_json'])",
+                    ).forEach((field) => {
+                        field.disabled = false;
+                    });
+                    const jobsRow = getJobsRow(row);
+                    if (jobsRow) {
+                        jobsRow.querySelectorAll("[data-jobs-add]").forEach((btn) => {
+                            btn.hidden = false;
+                        });
+                        const jobsToggle = row.querySelector("[data-jobs-toggle]");
+                        if (jobsToggle) {
+                            jobsToggle.disabled = false;
+                        }
+                        jobsRow.querySelectorAll("[data-job-line] select, [data-job-line] input[name='job_reason']").forEach((field) => {
+                            field.disabled = false;
+                        });
+                    }
+                    if (saveButton) saveButton.disabled = !rowIsComplete(row);
+                    if (removeButton) removeButton.disabled = false;
                 }
             } else {
                 // Unsaved inspection: edit/delete locally; saved rows lock their fields.
@@ -369,8 +422,9 @@
             }
         });
 
-        // Row gating: a new row may only be added when the last row is saved
-        // (or when the inspection is saved and every persisted row is intact).
+        // Row gating: a new row may only be added when the last row is saved.
+        // In addRejectionsMode, we also allow adding if the last row is saved
+        // (whether it's a DB row or a locally saved row).
         const lastRow = rows.at(-1);
         addRejectionButton.disabled = !(
             lastRow && lastRow.dataset.rowSaved === "true"
@@ -381,11 +435,29 @@
     addRejectionButton.addEventListener("click", () => {
         if (addRejectionButton.disabled) return;
 
-        const rows = getRows();
-        const templateRow = rows[0];
-        if (!templateRow) return;
+        // In addRejectionsMode, use the dedicated hidden template row.
+        // Otherwise, clone the first visible row (new inspection mode).
+        let templateRow;
+        let templateJobsRow;
+        if (addRejectionsMode) {
+            templateRow = document.getElementById("rejection-template-row");
+            templateJobsRow = document.getElementById("rejection-template-jobs-row");
+            if (!templateRow || !templateJobsRow) {
+                console.warn("Add-rejections template rows not found");
+                return;
+            }
+        } else {
+            const rows = getRows();
+            templateRow = rows[0];
+            if (!templateRow) return;
+            templateJobsRow = templateRow.nextElementSibling?.matches?.("tr[data-jobs-row]")
+                ? templateRow.nextElementSibling
+                : null;
+        }
 
         const newRow = templateRow.cloneNode(true);
+        newRow.removeAttribute("id"); // remove template id
+        newRow.hidden = false; // make visible
         newRow.dataset.rowSaved = "false";
 
         newRow.querySelectorAll("input[name='rejection_id']").forEach((input) => {
@@ -405,12 +477,10 @@
         // (it lives in a sibling <tr data-jobs-row>): clone it separately so
         // the new row gets its own panel, then reset it — the copied toggle
         // also carries the template row's job count text ("2 job(s)").
-        const templateJobsRow = templateRow.nextElementSibling?.matches?.("tr[data-jobs-row]")
-            ? templateRow.nextElementSibling
-            : null;
         rejectionsBody.appendChild(newRow);
         if (templateJobsRow) {
             const freshJobsRow = templateJobsRow.cloneNode(true);
+            freshJobsRow.removeAttribute("id");
             freshJobsRow.hidden = true;
             freshJobsRow.querySelectorAll("[data-job-line]").forEach((line) => line.remove());
             freshJobsRow.querySelectorAll("input[name='rejection_job_id']").forEach((input) => input.remove());
@@ -442,7 +512,29 @@
             const row = saveButton.closest("tr[data-row-saved]");
             if (!row) return;
 
-            // Held locally until the main inspection form is submitted.
+            if (addRejectionsMode) {
+                // In add-rejections mode: don't mark as rowSaved=true.
+                // Keep it staged (rowSaved=false) so the final Save Rejections collects it.
+                // Just disable editing to lock the row.
+                row.querySelectorAll(
+                    "select, input:not([name='rejection_id']):not([name='rejection_code']):not([name='rejection_void_request_by']):not([name='rejection_void_requested_at']):not([name='rejection_voided_by']):not([name='rejection_voided_at']):not([name='rejection_void_reason']):not([name='rejection_jobs_json'])",
+                ).forEach((field) => {
+                    field.disabled = true;
+                });
+                const jobsRow = row.nextElementSibling?.matches?.("tr[data-jobs-row]")
+                    ? row.nextElementSibling
+                    : null;
+                if (jobsRow) {
+                    jobsRow.querySelectorAll("[data-jobs-add]").forEach((btn) => { btn.hidden = true; });
+                    jobsRow.querySelectorAll("[data-job-line] select, [data-job-line] input[name='job_reason']").forEach((field) => { field.disabled = true; });
+                }
+                if (saveButton) saveButton.disabled = true;
+                if (removeButton) removeButton.disabled = false;
+                refreshRejections();
+                return;
+            }
+
+            // Normal new inspection mode: mark as saved locally.
             row.dataset.rowSaved = "true";
             currentRow = row;
             refreshRejections();
@@ -507,9 +599,9 @@
 
     // Editing any field refreshes the table: a saved row becomes unsaved again,
     // and an unsaved row's Save button re-evaluates as fields are completed
-    // (local mode only).
+    // (local mode only). In addRejectionsMode we also allow editing locally-saved rows.
     rejectionsBody.addEventListener("input", (event) => {
-        if (inspectionSaved) return;
+        if (inspectionSaved && !addRejectionsMode) return;
         const row = event.target.closest("tr[data-row-saved]");
         if (!row) return;
         if (row.dataset.rowSaved === "true") {
@@ -520,7 +612,7 @@
     });
 
     rejectionsBody.addEventListener("change", (event) => {
-        if (inspectionSaved) return;
+        if (inspectionSaved && !addRejectionsMode) return;
         const row = event.target.closest("tr[data-row-saved]");
         if (!row) return;
         if (row.dataset.rowSaved === "true") {
@@ -812,6 +904,105 @@
         });
     })();
 
+    //=== SAVE ADDED REJECTIONS VIA FETCH (STAY ON THE FORM) ===
+    // In addRejectionsMode, the "Save Rejections" button opens a confirmation
+    // modal whose submit button posts the form to /add-rejections. Intercept
+    // it with fetch so a failed save keeps the page and staged rows intact.
+    if (addRejectionsMode) {
+        (function () {
+            const saveRejectionsButton = document.getElementById("btn-save-rejections");
+            const saveRejectionsModal = document.getElementById("modal-save-rejections");
+            if (!saveRejectionsButton || !saveRejectionsModal) {
+                return;
+            }
+
+            function showSaveError(message) {
+                let alertEl = document.getElementById("inspection-save-error");
+                if (!alertEl) {
+                    alertEl = document.createElement("div");
+                    alertEl.id = "inspection-save-error";
+                    alertEl.className = "alert alert-danger alert-dismissible fs-7";
+                    alertEl.setAttribute("role", "alert");
+                    alertEl.innerHTML =
+                        '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button><span></span>';
+                    form.querySelector(".form-body")?.prepend(alertEl);
+                }
+                alertEl.querySelector("span").textContent = message;
+                alertEl.classList.remove("d-none");
+                alertEl.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
+
+            // The modal's submit button (name="save_rejections") causes the form
+            // to submit; change its formaction to the add-rejections endpoint.
+            const confirmButton = document.getElementById("btn-confirm-save-rejections");
+            if (confirmButton) {
+                const addRejectionsUrl = form.dataset.addRejectionsUrl;
+                if (addRejectionsUrl) {
+                    confirmButton.formAction = addRejectionsUrl;
+                }
+            }
+
+            saveRejectionsButton.addEventListener("click", () => {
+                window.bootstrap?.Modal?.getOrCreateInstance(saveRejectionsModal).show();
+            });
+
+            form.addEventListener("submit", (event) => {
+                const submitter = event.submitter;
+                console.log("[add-rejections] form submit", {
+                    submitter: submitter?.name,
+                    submitterId: submitter?.id,
+                    addRejectionsMode: addRejectionsMode,
+                    target: event.target?.id,
+                    defaultPrevented: event.defaultPrevented,
+                    eventType: event.type
+                });
+                if (!submitter || submitter.name !== "save_rejections") {
+                    console.log("[add-rejections] not save_rejections submitter, skipping");
+                    return; // not the save-rejections flow
+                }
+                event.preventDefault();
+                console.log("[add-rejections] preventDefault called, processing...");
+
+                // Collect only the newly added (unsaved) rejection rows.
+                const newRejections = getRows()
+                    .filter((row) => row.dataset.rowSaved === "false" && rowIsComplete(row))
+                    .map((row) => ({
+                        quantity: getRowField(row, "rejection_quantity")?.value || "",
+                        notes: getRowField(row, "rejection_notes")?.value.trim() || "",
+                        jobs: readStagedJobs(row),
+                    }));
+
+                if (newRejections.length === 0) {
+                    showSaveError("No new rejections to save.");
+                    return;
+                }
+
+                newRejectionsInput.value = JSON.stringify(newRejections);
+
+                const addRejectionsUrl = form.dataset.addRejectionsUrl;
+
+                fetch(addRejectionsUrl, {
+                    method: "POST",
+                    body: new FormData(form),
+                    headers: { "X-Requested-With": "fetch" },
+                })
+                    .then(async (response) => {
+                        const data = await response.json().catch(() => null);
+                        if (response.ok && data?.ok && data.redirect_url) {
+                            window.location.assign(data.redirect_url);
+                            return;
+                        }
+                        window.bootstrap?.Modal?.getOrCreateInstance(saveRejectionsModal)?.hide();
+                        showSaveError(data?.message || "Could not save the added rejections.");
+                    })
+                    .catch(() => {
+                        window.bootstrap?.Modal?.getOrCreateInstance(saveRejectionsModal)?.hide();
+                        showSaveError("Could not save the added rejections.");
+                    });
+            });
+        })();
+    }
+
     //=== ADD REJECTION BUTTON GATING & REJECTION QTY MAX ===
     (function () {
         const poItemSelect = document.getElementById("purchase-order-item-id");
@@ -826,11 +1017,15 @@
         }
 
         const inspectionSaved = Boolean((inspectionIdInput?.value || "").trim());
+        // Reuse the addRejectionsMode detection from the main IIFE.
+        const addRejectionsMode =
+            inspectionSaved &&
+            document.getElementById("btn-save-rejections") !== null;
         const getRows = () =>
-            Array.from(rejectionsBody.querySelectorAll("tr[data-row-saved]"));
+            Array.from(rejectionsBody.querySelectorAll("tr[data-row-saved]:not(#rejection-template-row)"));
 
         // Single source of truth for the add button: enabled only when
-        // (1) the inspection is not yet saved (saved inspections are read-only),
+        // (1) the inspection is not yet saved, OR addRejectionsMode is active,
         // (2) the inspection inputs (PO item, quantity) are filled,
         // (3) the last rejection row is saved, and
         // (4) the row count is below the inspection quantity.
@@ -846,17 +1041,23 @@
             const belowQuantityLimit =
                 inspectionQty === null || rows.length < inspectionQty;
 
-            addRejectionButton.disabled = inspectionSaved || !(
+            // In addRejectionsMode, we allow adding even though inspection is saved.
+            const effectivelySaved = inspectionSaved && !addRejectionsMode;
+            addRejectionButton.disabled = effectivelySaved || !(
                 poSelected && qtyEntered &&
                 lastRowSaved && belowQuantityLimit
             );
 
-            addRejectionButton.hidden = inspectionSaved;
+            // Respect template's hidden state for normal mode, but force visible in addRejectionsMode
+            if (addRejectionsMode) {
+                addRejectionButton.hidden = false;
+            } else {
+                addRejectionButton.hidden = effectivelySaved;
+            }
 
-            if (inspectionSaved) {
-                // Saved inspection: rejections are not editable (void only) —
+            if (effectivelySaved) {
+                // Saved inspection (no additions): rejections are not editable (void only) —
                 // keep every rejection field locked and leave the button hidden.
-                addRejectionButton.hidden = true;
                 rejectionsBody.querySelectorAll("tr input, tr select, tr textarea").forEach((field) => {
                     if (field.name === "rejection_code" ||
                         field.name === "rejection_quantity" ||
