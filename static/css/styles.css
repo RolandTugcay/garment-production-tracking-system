@@ -62,16 +62,104 @@
 }
 
 .quick-list li {
-    padding: 11px 0;
+    padding: 0.5rem;
     border: 1px solid var(--border);
-    display: flex;
-    align-items: center;
+    display: grid;
+    grid-template-columns: 1fr 0.5fr;
     gap: 10px;
 }
 
+/* Needs Attention card: scrollable list that keeps the card at the row's height */
+.needs-attention-scroll {
+    height: 250px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 4px;
+}
+
+.needs-attention-scroll::-webkit-scrollbar {
+    width: 6px;
+}
+
+.needs-attention-scroll::-webkit-scrollbar-thumb {
+    background: var(--muted);
+    border-radius: 3px;
+}
+
+.needs-attention-scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-alt);
+}
+
+.needs-attention-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+/* Dashboard charts row: both cards share the same height */
+.dashboard-charts-row {
+    display: flex;
+    flex-wrap: wrap;
+}
+
+.dashboard-charts-row > [class*="col-"] {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 1.5rem; /* restore the mb-4 the card gave up */
+}
+
+.dashboard-charts-row .card {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    margin-bottom: 0;
+}
+
+.dashboard-charts-row .card-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.chart-fill {
+    flex: 1 1 auto;
+    min-height: 300px;
+}
+
+.batch-progress-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 4px;
+}
+
+.batch-progress-scroll::-webkit-scrollbar {
+    width: 6px;
+}
+
+.batch-progress-scroll::-webkit-scrollbar-thumb {
+    background: var(--muted);
+    border-radius: 3px;
+}
+
+.batch-progress-scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-alt);
+}
+
+.batch-progress-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.quick-list .cell{
+    display: flex; 
+    align-items: center; 
+    gap: 0.5rem;
+}
+
+
 .list-icon {
-    width: 31px;
-    height: 31px;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
     background: var(--border);
     color: var(--sub-primary);
@@ -80,14 +168,15 @@
 }
 
 .quick-list strong {
-    font-size: 12px;
+    font-size: 0.875rem;
     display: block;
 }
 
 .quick-list small {
-    font-size: 11px;
-    color: var(--muted);
+    font-size: 0.875rem;
+    color: var(--muted-alt);
 }
+
 
 .tabulator .tabulator-header {
     border: 2px solid var(--border);
@@ -872,4 +961,21 @@ color: #999;
 
 .complete-po-summary strong{
     font-size: 0.875rem;
+}
+
+/* batch progress */
+.progress-item {
+    font-size: 0.875rem;
+    margin-bottom: 1rem;
+}
+
+.progress-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.875;
+    margin-bottom: 6px;
+}
+
+.progress-top span{
+    color: var(--muted-alt);
 }
