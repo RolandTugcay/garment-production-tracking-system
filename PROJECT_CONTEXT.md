@@ -12,7 +12,50 @@ The Garments Production Tracking System is a Flask application for managing garm
 - `src/audit.py` provides JSON-compatible record snapshots and audit log writes. Audit writes join the caller's transaction and do not commit. `src/form_helpers.py` provides shared validated save/delete helpers for simple records.
 - `templates/` contains Jinja pages and shared fragments. Page scripts live in `static/js/page-*.js`, with shared styles in `static/css/styles.css`. The UI uses AdminLTE, Bootstrap and Tabulator, with several dependencies loaded from CDNs.
 
-## Workflow
+## Business Workflow
+1. Purchase order
+    - Managers creates a purchase order and its items.
+    - PO status groups for editing — Drafted/Received/Planned = full edit; In-production = partial; Canceled/Completed = locked
+2. Production
+    1. Managers create batches from brand + code + style_name.
+    2. Managers flip the batch status to 'In-production'.
+        - Batch status auto-propagation — In-production batch → PO becomes In-production; all batches Canceled → PO Canceled
+    3. Managers/Users create inspections and its rejections if any.
+        - Creation
+            - Color/size and quantity is required.
+            - An inspection does not require a rejection.
+            - An inspection can have multiple rejections.
+            - A rejection must contain atleast 1 job assignment.
+            - A rejection can have multiple job assignments.
+        - Reinspection
+            - Managers/Users can reinspect non-voided inspections with rejections.
+            - Same rejection and job assignment rules as Creation.
+            - Reinspection qty fixed to parent's open rejected qty; PO item locked
+            - Workers/jobs limited to those used in parent's open rejections.
+        - Voiding
+            - Voiding is per job assignment, rejection and inspection level.
+            - Users can request their to void their own entries (request reason is required).
+            - Managers approves/rejects void request.
+            - Managers can void their own inspection directly (void reason is required).
+            - Voiding an inspection also voids its job assignment + rejections.
+            - Voiding a rejection also void its job assignments.
+3. Delivery - Manager creates delivery on passed inspected quantity.
+    - Creation
+        - Delivery creation does not require all items in a batch to passed inspection.
+        - Managers can select what items and quantity to deliver.
+    - Rejections
+        - A delivery can have multiple rejections.
+        - Item selection is limited to what was delivered.
+    - Redelivery
+        - Delivery rejections can be delivered.
+        - Delivery rejections may also remain undelivered
+4. Purchase order completion 
+    - Effective quantity logic — PO list progress excludes canceled batches
+    - Manager can complete a PO when inspected and delivered reaches 100%.
+    - POs with pending delivery rejections can be completed.
+    - Completed POs and all related data—including PO items, batches, inspections, rejections, job assignments, and deliveries — are inserted into the snapshot tables.
+
+## System Workflow
 
 - Purchase order editing is governed by `get_purchase_order_status_group` in `src/routes/purchase_order_form.py`. Drafted, Received and Planned allow full edits. In-production allows partial edits. Canceled and Completed are locked.
 - Production batches are created from order item groups. QC routes support initial inspections, reinspection, rejection jobs and void requests. Delivery routes support initial deliveries, rejections, redelivery and voiding.
@@ -27,7 +70,7 @@ The Garments Production Tracking System is a Flask application for managing garm
 - `requirements.txt` currently omits runtime dependencies imported by the app, including Flask, Flask-SQLAlchemy, Flask-Login, Flask-WTF and psycopg. Verify the environment before running.
 
 ## Model to Database Table Name
-| Model | Table |
+| Model | Table Name |
 | :--- | :--- |
 | AuditLog | audit_logs |
 | Attachment | attachments |
@@ -63,4 +106,4 @@ The Garments Production Tracking System is a Flask application for managing garm
 - Keep route registration in `src/routes/__init__.py` and `app.py` in sync when adding blueprints.
 - Preserve existing user changes and avoid modifying local exports or secrets.
 - No automated test suite was found in the project. Validate changes with targeted checks and use a safe database for workflow testing.
-- `PROJECT_CONTEXT.md` and `local/` are ignored by the current `.gitignore`. Changes to ignored files do not appear in ordinary Git status.
+- `local/` are ignored by the current `.gitignore`. Changes to ignored files do not appear in ordinary Git status.

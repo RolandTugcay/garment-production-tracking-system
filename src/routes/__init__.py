@@ -6,6 +6,7 @@ from src.routes.customer_contacts import customer_contacts_bp
 from src.routes.garment_types import garment_types_bp
 from src.routes.garment_jobs import garment_jobs_bp
 from src.routes.purchase_orders import purchase_orders_bp
+from src.routes.purchase_order_completion import purchase_order_completion_bp
 from src.routes.purchase_order_form import purchase_order_form_bp
 from src.routes.production_batch import production_batch_bp
 from src.routes.production_batch_qc import production_batch_qc_bp
@@ -23,6 +24,7 @@ __all__ = [
     "garment_types_bp",
     "garment_jobs_bp",
     "purchase_orders_bp",
+    "purchase_order_completion_bp",
     "purchase_order_form_bp",
     "production_batch_bp",
     "production_batch_qc_bp",
