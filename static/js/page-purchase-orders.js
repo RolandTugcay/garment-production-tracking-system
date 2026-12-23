@@ -21,6 +21,164 @@ poModalDel.addEventListener("show.bs.modal", (event) => {
 });
 
 // ============================================================================
+// COMPLETE PO MODAL
+// Populates id="complete-po-summary-table" and id="complete-purchase-order-message"
+// from the clicked row plus a server fetch for pending rejections.
+// ============================================================================
+
+// PO id captured when the complete button is clicked, so the form action and
+// the submit handler never depend on Bootstrap's relatedTarget plumbing.
+let pendingCompletePoId = null;
+
+function setCompleteFormAction(purchaseOrderId, completeUrl) {
+    const completeForm = document.getElementById("form-complete-purchase-order");
+    if (!completeForm) return;
+    completeForm.dataset.purchaseOrderId = purchaseOrderId;
+    const url = completeUrl
+        || (window.PO_URLS?.complete || "/purchase_order/0/complete").replace("/0", "/" + purchaseOrderId);
+    completeForm.setAttribute("action", url);
+}
+
+// Direct click capture on the button: runs before the modal opens and does
+// not rely on Bootstrap data attributes to hand us the source button.
+document.addEventListener("click", (event) => {
+    const completeButton = event.target.closest(".btn-complete-po");
+    if (!completeButton) return;
+
+    pendingCompletePoId = completeButton.dataset.purchaseOrderId || null;
+    if (pendingCompletePoId) {
+        setCompleteFormAction(pendingCompletePoId, completeButton.dataset.completeUrl);
+    }
+});
+
+const poModalComplete = document.getElementById("modal-complete-purchase-order");
+
+poModalComplete.addEventListener("show.bs.modal", async (event) => {
+    // Prefer the directly clicked button; fall back to relatedTarget.
+    const completeButton = (event.relatedTarget && event.relatedTarget.closest)
+        ? event.relatedTarget.closest(".btn-complete-po")
+        : null;
+    const purchaseOrderId = (completeButton && completeButton.dataset.purchaseOrderId) || pendingCompletePoId;
+    if (!purchaseOrderId) return;
+
+    const poNumber = completeButton
+        ? completeButton.dataset.purchaseOrderNumber
+        : "";
+
+    const completeForm = document.getElementById("form-complete-purchase-order");
+    const message = document.getElementById("complete-purchase-order-message");
+
+    // Row-supplied display values (Tabulator field names).
+    const rowData = (completeButton && completeButton._poRowData) || {};
+
+    const poNumberCell = document.getElementById("complete-po-number");
+    const customerNameCell = document.getElementById("complete-po-customer-name");
+    const orderedQuantityCell = document.getElementById("complete-po-ordered-quantity");
+    const deliveredQuantityCell = document.getElementById("complete-po-delivered-quantity");
+    const pendingRejectionsCell = document.getElementById("complete-po-pending-rejections-quantity");
+
+    // Always (re)point the form at the completion endpoint for this PO.
+    setCompleteFormAction(purchaseOrderId);
+
+    // Immediate fill from row data.
+    poNumberCell.textContent = poNumber;
+    customerNameCell.textContent = rowData.customer_name || "";
+    orderedQuantityCell.textContent = Number(rowData.total_quantity ?? 0).toLocaleString();
+    deliveredQuantityCell.textContent = Number(rowData.delivered ?? 0).toLocaleString();
+    pendingRejectionsCell.textContent = "…";
+
+    // Pending rejections are not part of the row data: fetch the summary
+    // from the server. The display values above are re-confirmed from the
+    // same response so the modal shows figures the server endorses.
+    try {
+        const summaryUrl = (window.PO_URLS?.completeSummary || "/purchase_order/0/complete/summary")
+            .replace("/0", "/" + purchaseOrderId);
+        const response = await fetch(summaryUrl, {
+            headers: { "Accept": "application/json" },
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const summary = await response.json();
+
+        poNumberCell.textContent = summary.po_number || poNumber;
+        customerNameCell.textContent = summary.customer_name || rowData.customer_name || "";
+        orderedQuantityCell.textContent = Number(summary.ordered_quantity ?? 0).toLocaleString();
+        deliveredQuantityCell.textContent = Number(summary.delivered_quantity ?? 0).toLocaleString();
+        pendingRejectionsCell.textContent = Number(summary.pending_rejections_quantity ?? 0).toLocaleString();
+
+        // Warning when deliveries with pending rejections exist.
+        const hasPendingRejections = Number(summary.pending_rejections_quantity ?? 0) > 0;
+        if (hasPendingRejections) {
+            message.className = "alert alert-warning";
+            message.innerHTML = "WARNING:<br><br>Deliveries with pending rejections exist.<br><br>Proceed anyway?";
+        } else {
+            message.className = "alert alert-info";
+            message.innerHTML = "No pending rejections. Proceed?";
+        }
+    } catch (error) {
+        console.error("Failed to load completion summary:", error);
+        pendingRejectionsCell.textContent = "—";
+        message.className = "alert alert-danger";
+        message.textContent = "Could not load the completion summary. Please close this dialog and try again.";
+    }
+});
+
+// Submit handler: POST the completion form and reload on success.
+document.getElementById("form-complete-purchase-order").addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const completeForm = event.currentTarget;
+    const purchaseOrderId = completeForm.dataset.purchaseOrderId || pendingCompletePoId;
+    if (!purchaseOrderId) return;
+
+    // Safety net: if the action was never set (modal opened without the
+    // click/show handlers firing), build it from the URL template now.
+    if (!completeForm.getAttribute("action") || completeForm.getAttribute("action") === "#") {
+        setCompleteFormAction(purchaseOrderId);
+    }
+
+    const submitButton = completeForm.querySelector('button[type="submit"]');
+    if (submitButton) submitButton.disabled = true;
+
+    try {
+        const formData = new FormData(completeForm);
+        const response = await fetch(completeForm.getAttribute("action"), {
+            method: "POST",
+            body: formData,
+            headers: { "Accept": "application/json" },
+        });
+
+        // The server answers JSON when asked (Accept: application/json);
+        // a redirect here means it treated the call as a plain form post.
+        if (response.redirected) {
+            window.location.href = response.url;
+            return;
+        }
+
+        const result = await response.json().catch(() => null);
+
+        if (response.ok && result && result.success) {
+            window.location.reload();
+            return;
+        }
+
+        // Failure: show the server's error in the modal message area and
+        // log any detail so the console/network tab explains what broke.
+        console.error("Completion failed:", response.status, result);
+        if (submitButton) submitButton.disabled = false;
+        const message = document.getElementById("complete-purchase-order-message");
+        if (message) {
+            message.className = "alert alert-danger";
+            message.textContent = (result && result.error)
+                ? result.error
+                : `Completion failed (HTTP ${response.status}). See server log for details.`;
+        }
+    } catch (error) {
+        console.error("Failed to complete purchase order:", error);
+        if (submitButton) submitButton.disabled = false;
+    }
+});
+
+// ============================================================================
 // FORMATTERS - Return DOM elements (not HTML strings) like production-batch-qc
 // ============================================================================
 
@@ -93,9 +251,15 @@ function actionsFormatter(cell, formatterParams, onRendered) {
         btn.dataset.bsTarget = "#modal-complete-purchase-order";
         btn.dataset.purchaseOrderId = data.id;
         btn.dataset.purchaseOrderNumber = data.po_number || "";
-        btn.dataset.completeUrl = "";
+        btn.dataset.completeUrl = (window.PO_URLS?.complete || "/purchase_order/0/complete").replace("/0", "/" + data.id);
+        // Stash the row data so the complete modal can populate its summary
+        // table (po_number, customer_name, ordered_quantity, delivered).
+        btn._poRowData = data;
         btn.innerHTML = '<i class="bi bi-check-lg" aria-hidden="true"></i>';
-        container.appendChild(btn);
+
+        if (data.status !== "Completed") {
+            container.appendChild(btn);
+        }
     }
 
     // Manage Deliveries (truck icon): show when inspected_pct > 0
@@ -149,8 +313,7 @@ function getStatusBadgeClass(status) {
         case "received": return "yellow";
         case "planned": return "info";
         case "in-production": return "green";
-        case "partially completed": return "sky";
-        case "completed": return "green";
+        case "completed": return "blue";
         case "canceled": return "red";
         default: return "gray";
     }
@@ -205,6 +368,47 @@ function dateFormatter(cell) {
     // Backend now sends "YYYY-MM-DD HH:MM AM/PM" format (same as production-batch-qc)
     // Just return it directly since it's already formatted
     return document.createTextNode(val);
+}
+
+// Custom datetime sorter: Tabulator's built-in "date" sorter needs moment.js or
+// luxon to parse, which are not loaded, so it only works by accident on the
+// first sort. This parses the backend formats directly with no dependency:
+// "YYYY-MM-DD" (dates) and "YYYY-MM-DD HH:MM AM/PM" (datetimes).
+function datetimeSorter(a, b, aRow, bRow, column, dir, sorterParams) {
+    const alignEmpty = (sorterParams && sorterParams.alignEmptyValues) || "bottom";
+    const field = column.getField();
+
+    const parse = (value) => {
+        if (value === null || value === undefined || value === "") return null;
+        const str = String(value).trim();
+
+        // Date only: YYYY-MM-DD
+        let m = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (m) {
+            return Date.UTC(+m[1], +m[2] - 1, +m[3]);
+        }
+
+        // Datetime: YYYY-MM-DD HH:MM AM/PM (12-hour) or HH:MM (24-hour)
+        m = str.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+        if (m) {
+            let hours = +m[4];
+            const meridiem = (m[7] || "").toUpperCase();
+            if (meridiem === "PM" && hours < 12) hours += 12;
+            if (meridiem === "AM" && hours === 12) hours = 0;
+            return Date.UTC(+m[1], +m[2] - 1, +m[3], hours, +m[5], +(m[6] || 0));
+        }
+
+        return null; // unparseable -> treated as empty
+    };
+
+    const aTime = parse(a);
+    const bTime = parse(b);
+
+    if (aTime === null && bTime === null) return 0;
+    if (aTime === null) return alignEmpty === "top" ? 1 : -1;
+    if (bTime === null) return alignEmpty === "top" ? -1 : 1;
+
+    return aTime - bTime;
 }
 
 function numberFormatter(cell) {
@@ -303,6 +507,8 @@ document.addEventListener("DOMContentLoaded", function () {
         form: container.dataset.formUrl || "/purchase_orders/0/form",
         delivery: container.dataset.deliveryUrl || "/purchase_order/0/deliveries",
         delete: container.dataset.deleteUrl || "/purchase_orders/0/delete",
+        complete: container.dataset.completeUrl || "/purchase_order/0/complete",
+        completeSummary: container.dataset.completeSummaryUrl || "/purchase_order/0/complete/summary",
     };
 
     console.log("Tabulator init, rows:", tabledata.length);
@@ -341,8 +547,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 field: "order_date",
                 formatter: dateFormatter,
                 headerFilter: "input",
-                sorter: "date",
-                sorterParams: { format: "YYYY-MM-DD", alignEmptyValues: "bottom" },
+                sorter: datetimeSorter,
+                sorterParams: { alignEmptyValues: "bottom" },
                 width: 120,
             },
             {
@@ -350,8 +556,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 field: "due_date",
                 formatter: dateFormatter,
                 headerFilter: "input",
-                sorter: "date",
-                sorterParams: { format: "YYYY-MM-DD", alignEmptyValues: "bottom" },
+                sorter: datetimeSorter,
+                sorterParams: { alignEmptyValues: "bottom" },
                 width: 120,
             },
             {
@@ -424,6 +630,20 @@ document.addEventListener("DOMContentLoaded", function () {
                 width: 160,
             },
             {
+                title: "Completed By",
+                field: "completed_by_worker_name",
+                headerFilter: "input",
+                width: 150,
+            },
+            {
+                title: "Completed At",
+                field: "completed_at",
+                formatter: dateFormatter,
+                sorter: datetimeSorter,
+                sorterParams: { alignEmptyValues: "bottom" },
+                width: 160,
+            },
+            {
                 title: "Created By",
                 field: "created_by_worker_name",
                 headerFilter: "input",
@@ -433,16 +653,16 @@ document.addEventListener("DOMContentLoaded", function () {
                 title: "Created At",
                 field: "created_at",
                 formatter: dateFormatter,
-                sorter: "date",
-                sorterParams: { format: "YYYY-MM-DDTHH:mm:ss", alignEmptyValues: "bottom" },
+                sorter: datetimeSorter,
+                sorterParams: { alignEmptyValues: "bottom" },
                 width: 160,
             },
             {
                 title: "Updated At",
                 field: "updated_at",
                 formatter: dateFormatter,
-                sorter: "date",
-                sorterParams: { format: "YYYY-MM-DDTHH:mm:ss", alignEmptyValues: "bottom" },
+                sorter: datetimeSorter,
+                sorterParams: { alignEmptyValues: "bottom" },
                 width: 160,
             },
             {
@@ -511,13 +731,10 @@ document.addEventListener("DOMContentLoaded", function () {
 // ============================================================================
 
 document.addEventListener("click", function (e) {
-    // Complete PO button
+    // Complete PO button: opens via data-bs-toggle="modal" (Bootstrap);
+    // the show.bs.modal listener above populates the summary and message.
     const completeBtn = e.target.closest(".btn-complete-po");
     if (completeBtn) {
-        const poId = completeBtn.dataset.purchaseOrderId;
-        const poNumber = completeBtn.dataset.purchaseOrderNumber;
-        // TODO: Implement complete PO modal if it exists
-        console.log("Complete PO:", poId, poNumber);
         return;
     }
 

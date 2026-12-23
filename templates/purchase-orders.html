@@ -123,7 +123,9 @@
                                      data-purchase-orders='{{ purchase_orders | tojson }}'
                                      data-form-url="{{ url_for('purchase_order_form.initialize_form', purchase_order_id=0) }}"
                                      data-delivery-url="{{ url_for('purchase_order_delivery.list_delivery', purchase_order_id=0) }}"
-                                     data-delete-url="{{ url_for('purchase_orders.delete_purchase_order', purchase_order_id=0) }}">
+                                     data-delete-url="{{ url_for('purchase_orders.delete_purchase_order', purchase_order_id=0) }}"
+                                     data-complete-url="{{ url_for('purchase_order_completion.complete', purchase_order_id=0) }}"
+                                     data-complete-summary-url="{{ url_for('purchase_order_completion.complete_summary', purchase_order_id=0) }}">
                                 </div>
                             </div>
                             <!--end::Card Body-->
@@ -209,6 +211,7 @@
                 </div>
                 <!--end::Delete Modal-->
 
+
                 <!--begin::Complete Modal-->
                 <div class="modal fade" id="modal-complete-purchase-order"
                     tabindex="-1"
@@ -229,7 +232,7 @@
                                     ></button>
                                 </div>
                                 <div class="modal-body" fs-7>
-                                    <div class="alert alert-warning" role="alert">
+                                    <div class="alert alert-warning" role="alert" id="complete-purchase-order-message">
 										WARNING:<br><br>Deliveries with active rejections exist.<br><br>Proceed anyway?
 									</div>
 									<div class="complete-po-summary pt-2">
@@ -239,15 +242,15 @@
                                                 <small>PO Number:</small>
                                                 </td>
                                                 <td>
-                                                <strong>[po_number]</strong>
+                                                <strong id="complete-po-number">[po_number]</strong>
                                                 </td>
                                             </tr>
                                             <tr>
                                                 <td>
-                                                <small>Cusomer:</small>
+                                                <small>Customer:</small>
                                                 </td>
                                                 <td>
-                                                <strong>[customer_name]</strong>
+                                                <strong id="complete-po-customer-name">[customer_name]</strong>
                                                 </td>
                                             </tr>
                                             <tr>
@@ -255,7 +258,7 @@
                                                 <small>Quantity:</small>
                                                 </td>
                                                 <td>
-                                                <strong>[ordered_quantity]</strong>
+                                                <strong id="complete-po-ordered-quantity">[ordered_quantity]</strong>
                                                 </td>
                                             </tr>
                                             <tr>
@@ -263,15 +266,15 @@
                                                 <small>Delivered:</small>
                                                 </td>
                                                 <td>
-                                                <strong>[delivered_quantity]</strong>
+                                                <strong id="complete-po-delivered-quantity">[delivered_quantity]</strong>
                                                 </td>
                                             </tr>
                                             <tr>
                                                 <td>
-                                                <small>Active Rejections:</small>
+                                                <small>Pending Rejections:</small>
                                                 </td>
                                                 <td>
-                                                <strong>[active_rejections_quantity]</strong>
+                                                <strong id="complete-po-pending-rejections-quantity">[pending_rejections_quantity]</strong>
                                                 </td>
                                             </tr>
                                         </table>
