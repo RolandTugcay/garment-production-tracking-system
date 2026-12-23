@@ -4,6 +4,10 @@
 
 {% set current_endpoint = request.endpoint %}
 
+{% set dashboard_endpoints = [
+    'dashboard.dashboard',
+] %}
+
 {% set worker_classes_endpoints = [
     'worker_classes.list_worker_classes',
     'worker_classes.create_worker_class',
@@ -84,7 +88,7 @@
 
     <!--begin::Sidebar Brand-->
     <div class="sidebar-brand">
-        <a href="{{ url_for('dashboard') }}" class="brand-link">
+        <a href="{{ url_for('dashboard.dashboard') }}" class="brand-link">
             <span class="brand-mark">🪡</span>
             <span class="brand-text fw-light"
                   style="font-size: 20px; font-family: 'Franklin Gothic Medium', 'Arial Narrow', Arial, sans-serif">
@@ -103,9 +107,9 @@
 
                 <!-- Dashboard -->
                 <li class="nav-item">
-                    <a href="{{ url_for('dashboard') }}"
-                       class="nav-link {{ active_class(['dashboard'], current_endpoint) }}"
-                       {% if current_endpoint == 'dashboard' %}aria-current="page"{% endif %}>
+                    <a href="{{ url_for('dashboard.dashboard') }}"
+                       class="nav-link {{ active_class(dashboard_endpoints, current_endpoint) }}"
+                       {% if current_endpoint in dashboard_endpoints %}aria-current="page"{% endif %}>
                         <i class="nav-icon bi bi-speedometer"></i>
                         <p>Dashboard</p>
                     </a>
