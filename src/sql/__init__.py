@@ -7,7 +7,7 @@ from src.sql.dashboard_kpi import (
 )
 
 from src.sql.dashboard_needs_attention import NEEDS_ATTENTION
-from src.sql.dashboard_charts import PROD_OVERVIEW
+from src.sql.dashboard_charts import PROD_OVERVIEW, PO_STATUS_DIST, BACTH_STATUS_DIST
 
 __all__ = [
     "OPEN_POS_COUNT",
@@ -16,4 +16,6 @@ __all__ = [
     "DELIVERED_THIS_MONTH",
     "NEEDS_ATTENTION",
     "PROD_OVERVIEW",
+    "PO_STATUS_DIST",
+    "BACTH_STATUS_DIST",
 ]
