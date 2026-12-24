@@ -1,8 +1,11 @@
 /**
- * Dashboard Charts - Production Overview (Bar Chart)
- * Renders a grouped bar chart showing daily inspected, rejected, and passed quantities.
- * Uses AdminLTE Chart.js theme (dev-chartjs-theme.js) for consistent styling.
- * Supports data range selection: Last 7 days / This Month
+ * Dashboard Charts
+ * 1. Production Overview (Bar Chart)
+ *    - Grouped bar chart of daily inspected, rejected, and passed quantities.
+ *    - Supports data range selection: Last 7 days / This Month.
+ * 2. PO Status Distribution (Doughnut Chart)
+ * 3. Batch Status Distribution (Doughnut Chart)
+ * All charts use the AdminLTE Chart.js theme (dev-chartjs-theme.js) for consistent styling.
  */
 
 (function () {
@@ -210,5 +213,110 @@
             renderChart(filterData(allData, currentMode));
         }
     }).observe(root, { attributes: true, attributeFilter: ['data-bs-theme'] });
+
+})();
+
+/**
+ * Status Distribution Doughnut Charts
+ * Renders doughnut charts for Purchase Order status and Production Batch status
+ * distributions. Data is injected from the template via JSON script tags
+ * (#po-status-dist-data and #batch-status-dist-data), each row shaped {status, count}.
+ */
+(function () {
+    'use strict';
+
+    // Colors per known status matching .badge text colors from styles.css.
+    const STATUS_COLORS = {
+        'drafted': '#969494',
+        'received': '#f5cc51',
+        'planned': '#55e9f7',
+        'sampling': '#55e9f7',
+        'in-production': '#61e67e',
+        'in production': '#61e67e',
+        'partially completed': '#52a7f7',
+        'completed': '#52a7f7',
+        'canceled': '#f35b6b',
+        'cancelled': '#f35b6b',
+    };
+    const FALLBACK_PALETTE = ['#0d6efd', '#6610f2', '#6f42c1', '#d63384', '#fd7e14', '#ffc107', '#20c997', '#0dcaf0'];
+
+    // Build a doughnut chart inside one card, or draw a "no data" message.
+    function buildStatusDoughnut(canvasId, dataElId) {
+        const canvas = document.getElementById(canvasId);
+        const dataEl = document.getElementById(dataElId);
+        if (!canvas || !dataEl) return;
+
+        const rows = JSON.parse(dataEl.textContent || '[]');
+        const labels = rows.map(r => r.status);
+        const counts = rows.map(r => Number(r.count) || 0);
+
+        if (!rows.length) {
+            const ctx = canvas.getContext('2d');
+            const root = document.documentElement;
+            const textColor = getComputedStyle(root).getPropertyValue('--bs-secondary-color').trim() || '#6c757d';
+            ctx.font = '14px system-ui, sans-serif';
+            ctx.fillStyle = textColor;
+            ctx.textAlign = 'center';
+            ctx.fillText('No data available', canvas.width / 2, canvas.height / 2);
+            return;
+        }
+
+        // lteChartTheme is provided by dev-chartjs-theme.js
+        const cssVar = globalThis.lteChartTheme?.cssVar
+            || ((name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback);
+        const surface = cssVar('--bs-body-bg', '#fff');
+
+        const backgroundColor = rows.map((row, i) => {
+            const key = String(row.status).toLowerCase();
+            return STATUS_COLORS[key] || FALLBACK_PALETTE[i % FALLBACK_PALETTE.length];
+        });
+
+        return new Chart(canvas.getContext('2d'), {
+            type: 'doughnut',
+            data: {
+                labels: labels,
+                datasets: [{
+                    data: counts,
+                    backgroundColor: backgroundColor,
+                    borderColor: surface,
+                    borderWidth: 2,
+                    hoverOffset: 6,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '62%',
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: (context) => {
+                                const total = context.dataset.data.reduce((s, v) => s + v, 0) || 1;
+                                const pct = Math.round((context.raw / total) * 100);
+                                return `Count: ${context.raw.toLocaleString()} (${pct}%)`;
+                            },
+                        },
+                    },
+                },
+            },
+        });
+    }
+
+    buildStatusDoughnut('po-status-dist-chart', 'po-status-dist-data');
+    buildStatusDoughnut('batch-status-dist-chart', 'batch-status-dist-data');
+
+    // Keep the slice borders in step with the surface color on theme change.
+    const rootEl = document.documentElement;
+    new MutationObserver(() => {
+        const surface = getComputedStyle(rootEl).getPropertyValue('--bs-body-bg').trim() || '#fff';
+        for (const chart of Object.values(Chart.instances)) {
+            if (chart.config.type !== 'doughnut') continue;
+            chart.data.datasets.forEach(ds => { ds.borderColor = surface; });
+            chart.update('none');
+        }
+    }).observe(rootEl, { attributes: true, attributeFilter: ['data-bs-theme'] });
 
 })();
