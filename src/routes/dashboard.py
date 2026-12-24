@@ -14,7 +14,7 @@ from src.sql.dashboard_kpi import (
 )
 
 from src.sql.dashboard_needs_attention import NEEDS_ATTENTION
-from src.sql.dashboard_charts import PROD_OVERVIEW, BATCH_PROGRESS
+from src.sql.dashboard_charts import PROD_OVERVIEW, BATCH_PROGRESS, PO_STATUS_DIST, BACTH_STATUS_DIST
 
 
 #=========================== BLUEPRINT ===========================
@@ -34,13 +34,22 @@ def dashboard():
     units_in_production = db.session.execute(UNITS_IN_PRODUCTION).scalar() or 0
     inspected_this_month = db.session.execute(INSPECTED_THIS_MONTH).scalar() or 0
     delivered_this_month = db.session.execute(DELIVERED_THIS_MONTH).scalar() or 0
+
     # Needs Attention is a multi-row result; mappings() gives dict-like rows
     # so the template can access item.name_, item.reference_line_1, etc.
     needs_attention = db.session.execute(NEEDS_ATTENTION).mappings().all()
+
     # Production Overview - returns multiple rows (one per day)
     prod_overview = [dict(row) for row in db.session.execute(PROD_OVERVIEW).mappings().all()]
+
     # Batch Progress - returns multiple rows
     batch_progress = db.session.execute(BATCH_PROGRESS).mappings().all()
+
+    # Purchase Order Status Distribution
+    po_status_dist = [dict(row) for row in db.session.execute(PO_STATUS_DIST).mappings().all()]
+
+    # Batch Status Distribution
+    batch_status_dist = [dict(row) for row in db.session.execute(BACTH_STATUS_DIST).mappings().all()]
 
     return render_template(
         "dashboard.html",
@@ -51,4 +60,6 @@ def dashboard():
         needs_attention=needs_attention,
         prod_overview=prod_overview,
         batch_progress=batch_progress,
+        po_status_dist=po_status_dist,
+        batch_status_dist=batch_status_dist,
     )
