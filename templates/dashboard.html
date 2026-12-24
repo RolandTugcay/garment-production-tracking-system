@@ -288,6 +288,14 @@
             {{ prod_overview | tojson }}
         </script>
 
+        <script id="po-status-dist-data" type="application/json">
+            {{ po_status_dist | tojson }}
+        </script>
+
+        <script id="batch-status-dist-data" type="application/json">
+            {{ batch_status_dist | tojson }}
+        </script>
+
         <script src="{{ url_for('static', filename='js/page-dashboard-charts.js') }}" defer></script>
         <script src="{{ url_for('static', filename='js/page-dashboard.js') }}" defer></script>
     
