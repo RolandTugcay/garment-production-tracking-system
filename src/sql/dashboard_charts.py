@@ -92,3 +92,20 @@ BATCH_PROGRESS = text("""
         AND itm.item_code = ins.item_code
         AND itm.color = ins.color;
 """)
+
+
+PO_STATUS_DIST = text("""
+    SELECT
+        status,
+        COUNT(id) AS "count"
+    FROM purchase_order
+    GROUP BY status;
+""")
+
+BACTH_STATUS_DIST = text("""
+    SELECT 
+        status,
+        COUNT(id) AS "count"
+    FROM production_batch
+    GROUP BY status;
+""")
